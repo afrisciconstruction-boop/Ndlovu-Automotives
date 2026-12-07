@@ -1473,6 +1473,10 @@ function openForm(kind, selectedInvoiceId = null) {
           if (hasVehicleDetails && (!value("make") || !value("model"))) {
             throw new Error("Enter both vehicle make and model, or leave all vehicle fields blank.");
           }
+          const year = value("year") ? Number(value("year")) : null;
+          if (year && (!Number.isInteger(year) || year < 1886 || year > 2200)) {
+            throw new Error("Enter a valid vehicle model year.");
+          }
           const { data: customer, error } = await supabaseClient.from("customers").insert({
             shop_id: currentShopId,
             full_name: value("name"),
@@ -1481,9 +1485,6 @@ function openForm(kind, selectedInvoiceId = null) {
           }).select("id").single();
           if (error) throw error;
           if (value("make") || value("model")) {
-            if (!value("make") || !value("model")) throw new Error("Enter both vehicle make and model, or leave both blank.");
-            const year = value("year") ? Number(value("year")) : null;
-            if (year && (!Number.isInteger(year) || year < 1886 || year > 2200)) throw new Error("Enter a valid vehicle model year.");
             const { error: vehicleError } = await supabaseClient.from("vehicles").insert({
               shop_id: currentShopId,
               customer_id: customer.id,

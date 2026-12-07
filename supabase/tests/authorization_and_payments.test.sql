@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(37);
+select plan(39);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -111,6 +111,23 @@ select is(
   (select count(*)::integer from public.invoices),
   1,
   'accounts users can read their workshop invoices'
+);
+select lives_ok(
+  $$insert into public.customers (shop_id, full_name)
+    values ('10000000-0000-4000-8000-000000000001', 'Accounts Customer')$$,
+  'accounts users can create customers'
+);
+select lives_ok(
+  $$insert into public.vehicles (shop_id, customer_id, make, model)
+    values (
+      '10000000-0000-4000-8000-000000000001',
+      (select id from public.customers
+       where shop_id = '10000000-0000-4000-8000-000000000001'
+         and full_name = 'Accounts Customer'),
+      'Toyota',
+      'Corolla'
+    )$$,
+  'accounts users can create vehicles for their customers'
 );
 select lives_ok(
   $$insert into public.payments (shop_id, invoice_id, provider, provider_reference, status, amount, currency)
