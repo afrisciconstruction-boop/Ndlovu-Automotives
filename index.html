@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251f">
+    <title>Ndlovu Automotives — Workshop management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <section class="auth-screen" id="auth-screen" aria-label="Sign in" aria-modal="true" role="dialog">
+      <form class="auth-card" id="auth-form">
+        <div class="auth-brand">
+          <img class="brand-logo-image company-logo-image" alt="" hidden>
+          <span class="brand-mark" aria-hidden="true"><span class="brand-mark-face">N</span></span>
+          <div><strong>Ndlovu Automotives</strong><span>Workshop workspace</span></div>
+        </div>
+        <h1>Sign in to continue</h1>
+        <p>Use the company account issued by Ndlovu Automotives.</p>
+        <div class="auth-field">
+          <label for="auth-email">Work email</label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="auth-field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="auth-error" id="auth-error" role="alert"></p>
+        <button class="auth-submit" id="auth-submit" type="submit">Sign in</button>
+        <button class="auth-signout" id="auth-reset-password" type="button">Send password reset email</button>
+      </form>
+      <form class="auth-card" id="auth-password-setup" hidden>
+        <div class="auth-brand">
+          <img class="brand-logo-image company-logo-image" alt="" hidden>
+          <span class="brand-mark" aria-hidden="true"><span class="brand-mark-face">N</span></span>
+          <div><strong>Ndlovu Automotives</strong><span>Secure your company account</span></div>
+        </div>
+        <h1>Set your password</h1>
+        <p>Choose a password for your company account.</p>
+        <div class="auth-field">
+          <label for="new-password">New password</label>
+          <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+        </div>
+        <div class="auth-field">
+          <label for="confirm-password">Confirm password</label>
+          <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="12" required>
+        </div>
+        <p class="auth-error" id="password-setup-error" role="alert"></p>
+        <button class="auth-submit" id="password-setup-submit" type="submit">Save password</button>
+      </form>
+    </section>
+    <div class="app-shell" inert>
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="website.html" aria-label="Ndlovu Automotives website">
+          <img class="brand-logo-image company-logo-image" alt="" hidden>
+          <span class="brand-mark" aria-hidden="true"><span class="brand-mark-face">N</span><span class="brand-mark-side"></span></span>
+          <span class="brand-name">Ndlovu<span>Automotives</span></span>
+        </a>
+        <div class="shop-switcher">
+          <span class="shop-avatar">N</span>
+          <span class="shop-name">Ndlovu Automotives<span>Independent garage</span></span>
+          <span class="switcher-arrow">⌄</span>
+        </div>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <button class="nav-link active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
+          <button class="nav-link" data-page="jobs"><span class="nav-icon">▤</span>Job cards<span class="nav-count" id="job-nav-count">4</span></button>
+          <button class="nav-link" data-page="customers"><span class="nav-icon">♙</span>Customers</button>
+          <button class="nav-link" data-page="inventory"><span class="nav-icon">▦</span>Inventory</button>
+          <button class="nav-link" data-page="invoices"><span class="nav-icon">▧</span>Invoices</button>
+          <button class="nav-link" data-page="team"><span class="nav-icon">♧</span>Team</button>
+        </nav>
+        <div class="nav-label tools-label">TOOLS</div>
+        <nav class="main-nav">
+          <button class="nav-link" data-page="inspections"><span class="nav-icon">☷</span>Inspections</button>
+          <button class="nav-link" data-page="reports"><span class="nav-icon">▥</span>Reports</button>
+          <button class="nav-link it-nav-link" data-page="it-support" hidden><span class="nav-icon">⌘</span>Website &amp; IT</button>
+          <button class="nav-link admin-nav-link" data-page="admin" hidden><span class="nav-icon">✦</span>Admin insights</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="help-card"><span class="help-icon">✳</span><strong>Need a hand?</strong><p>Our workshop experts are a message away.</p><button id="support-button">Chat with support <span>↗</span></button></div>
+          <div class="profile-menu-wrap" id="profile-menu-wrap">
+            <button class="profile-button" id="role-toggle" type="button" aria-label="Profile options" aria-haspopup="true" aria-expanded="false" aria-controls="profile-options">
+              <span class="profile-avatar" id="role-avatar">NA</span>
+              <span class="profile-copy" id="role-copy">Company account<span>Sign in required</span></span>
+              <span class="profile-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div class="profile-options" id="profile-options" role="menu" hidden>
+              <div class="profile-options-identity"><strong id="profile-menu-name">Company account</strong><span id="profile-menu-role">Sign in required</span></div>
+              <button id="profile-sign-out" type="button" role="menuitem">Sign out</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
+          <div class="breadcrumbs">Ndlovu Automotives <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
+          <div class="topbar-actions">
+            <div class="today-label"><span class="live-dot"></span> Company workspace <span class="today-divider">·</span> <span id="today-date"></span></div>
+            <a class="website-link" href="website.html">Public website</a>
+            <button class="icon-button notification-button" aria-label="Notifications">♧<span class="notification-dot"></span></button>
+            <button class="top-avatar" id="top-avatar" type="button" title="Sign out" aria-label="Sign out">JM</button>
+          </div>
+        </header>
+        <div class="page-container">
+          <div id="page-content"></div>
+        </div>
+      </main>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <dialog id="app-dialog" class="app-dialog"><div id="dialog-content"></div></dialog>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <script src="supabase-config.js"></script>
+    <script src="site-content.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

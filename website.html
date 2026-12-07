@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251f">
+    <meta name="description" content="Explore automotive servicing and repair services from Ndlovu Automotives.">
+    <title>Ndlovu Automotives — Automotive services</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="website.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="website.html" aria-label="Ndlovu Automotives home">
+        <img class="brand-logo-image" id="public-brand-logo" alt="" hidden>
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span id="public-brand">Ndlovu <strong>Automotives</strong></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#services">Services</a>
+        <a href="app.html">Staff sign in</a>
+        <a class="nav-cta" href="#services">View catalogue <span aria-hidden="true">↘</span></a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="live-dot"></span> AUTOMOTIVE CARE</p>
+          <h1 id="site-hero-title">Care for every journey.</h1>
+          <p class="hero-description" id="site-hero-description">Vehicle servicing, repairs, and practical advice for keeping you safely on the road.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#services">Browse our services <span aria-hidden="true">→</span></a>
+            <a class="button button-secondary" href="#contact">Contact us</a>
+          </div>
+          <p class="hero-note">Explore our service catalogue and get in touch to discuss your vehicle.</p>
+        </div>
+        <div class="hero-card public-contact-card" aria-label="Contact Ndlovu Automotives">
+          <span class="feature-icon" aria-hidden="true">✦</span>
+          <p class="eyebrow">HERE TO HELP</p>
+          <h2>Need a hand with your vehicle?</h2>
+          <p>Browse the catalogue, then contact our team to discuss your needs and arrange a visit.</p>
+          <div class="service-contact" id="hero-contact"></div>
+          <a class="button button-primary" href="#services">Explore services <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="features" id="services">
+        <div class="section-heading">
+          <p class="eyebrow">NDLOVU AUTOMOTIVES</p>
+          <h2 id="catalogue-title">Our services</h2>
+          <p id="catalogue-description">Explore the services available from our workshop.</p>
+        </div>
+        <div class="services-grid" id="service-catalog"></div>
+        <div class="site-gallery" id="site-gallery"></div>
+        <div class="service-contact" id="contact"></div>
+      </section>
+
+      <section class="closing-cta">
+        <div><p class="eyebrow">READY WHEN YOU ARE</p><h2>Let’s talk about your vehicle.</h2><p>Explore the catalogue and get in touch with our team.</p></div>
+        <a class="button button-light" href="#services">View service catalogue <span aria-hidden="true">→</span></a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="brand footer-brand" href="website.html"><img class="brand-logo-image" id="footer-brand-logo" alt="" hidden><span class="brand-mark" aria-hidden="true">N</span><span id="footer-brand-name">Ndlovu Automotives</span></a>
+      <span>Automotive service and repair.</span>
+      <a href="#services">View service catalogue ↗</a>
+    </footer>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <script src="supabase-config.js"></script>
+    <script src="site-content.js"></script>
+    <script src="website.js"></script>
+  </body>
+</html>
