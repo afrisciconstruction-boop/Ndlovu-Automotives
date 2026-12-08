@@ -572,7 +572,7 @@ function teamPage() {
     ...(canAssignOwnerRole ? [["owner", "Owner"]] : []),
   ];
   return `${pageHeader("Your team", "Assignments, productivity, and company accounts.", canInvite ? "Create user" : "Contact an administrator", canInvite ? "new-team" : "no-action")}
-    <section class="stats-grid">${statCard("Company members", data.team.length, "Hosted accounts", "From company memberships", "♧")}${statCard("Assigned active jobs", data.team.reduce((sum, member) => sum + member.jobs, 0), "Across members", "From live job cards", "◷")}${statCard("Roles in use", new Set(data.team.map((member) => member.role)).size, "Company-scoped", "Assigned by administrators", "✓")}${statCard("User creation", ["owner", "admin", "manager", "supervisor"].includes(currentRole) ? "Available" : "Restricted", "Invite by email", "New users set their own password", "↗")}</section>
+    <section class="stats-grid">${statCard("Company members", data.team.length, "Hosted accounts", "From company memberships", "♧")}${statCard("Assigned active jobs", data.team.reduce((sum, member) => sum + member.jobs, 0), "Across members", "From live job cards", "◷")}${statCard("Roles in use", new Set(data.team.map((member) => member.role)).size, "Company-scoped", "Assigned by administrators", "✓")}${statCard("User creation", ["owner", "admin", "manager", "supervisor", "it_support"].includes(currentRole) ? "Available" : "Restricted", ["owner", "admin", "it_support"].includes(currentRole) ? "Create passwords or send invitations" : "Send invitations", "Email account setup", "↗")}</section>
     <div class="secondary-heading"><h2>Company members</h2><span>Manage accounts and assignments</span></div><section class="team-grid">${data.team.length ? data.team.map((member) => `<article class="team-card"><div class="team-card-top"><span class="customer-avatar">${initials(member.name)}</span><div><h3>${escapeHTML(member.name)}</h3><span class="team-role">${escapeHTML(member.email)}</span><span class="team-role">${escapeHTML(member.role)}</span></div></div><div class="team-stats"><span>Active jobs<br><strong>${member.jobs}</strong></span><span>Hours today<br><strong>${escapeHTML(member.hours)}</strong></span><span>Account<br><strong>Member</strong></span></div>${canInvite && member.userId !== currentUserId && member.role !== "owner" && (canAssignElevatedRoles || !["admin", "it_support"].includes(member.role)) ? `<form class="role-assignment" data-user-id="${escapeHTML(member.userId)}"><label for="name-${escapeHTML(member.userId)}">Member name</label><input id="name-${escapeHTML(member.userId)}" name="fullName" value="${escapeHTML(member.name)}" required><label for="role-${escapeHTML(member.userId)}">Company role</label><div><select id="role-${escapeHTML(member.userId)}" name="role" aria-label="Role for ${escapeHTML(member.name)}">${roles.map(([role, label]) => `<option value="${role}" ${role === member.role ? "selected" : ""}>${label}</option>`).join("")}</select><button class="button button-small" type="submit">Save changes</button></div></form>` : ""}</article>`).join("") : '<div class="table-empty">No company memberships are visible to this account.</div>'}</section>
     <div class="secondary-heading"><h2>Active jobs</h2><span>Company workload</span></div><section class="panel">${jobTable(data.jobs.filter((job) => !["Completed", "Cancelled"].includes(job.status)))}</section>`;
 }
@@ -1540,15 +1540,29 @@ function openForm(kind, selectedInvoiceId = null) {
   }
   if (type === "team") {
     const roles = [
+      ["sales", "Sales"],
+      ["service_advisor", "Service Advisor"],
+      ["front_desk", "Front Desk"],
+      ["receptionist", "Receptionist"],
       ["technician", "Technician"],
+      ["bodyshop", "Bodyshop"],
+      ["painter", "Painter"],
+      ["panel_beater", "Panel Beater"],
+      ["quality_controller", "Quality Controller"],
+      ["parts_storekeeper", "Parts / Storekeeper"],
+      ["inventory_controller", "Inventory Controller"],
+      ["procurement", "Procurement"],
+      ["driver", "Driver"],
       ["supervisor", "Supervisor"],
       ["accounts", "Accounts"],
+      ["hr", "HR"],
       ["manager", "Manager"],
       ...( ["owner", "admin", "it_support"].includes(currentRole) ? [["it_support", "IT support"], ["admin", "Admin"]] : []),
       ...( ["owner", "admin"].includes(currentRole) ? [["owner", "Owner"]] : []),
     ];
     fields = `${field("name", "Full name", "e.g. Alex Morgan", "text", true)}${field("email", "Work email", "name@company.co.za", "email", true)}
-      <div class="form-field"><label for="field-role">Company role *</label><select id="field-role" name="role" required>${roles.map(([role, label]) => `<option value="${role}">${label}</option>`).join("")}</select></div>`;
+      <div class="form-field"><label for="field-role">Company role *</label><select id="field-role" name="role" required>${roles.map(([role, label]) => `<option value="${role}">${label}</option>`).join("")}</select></div>
+      ${["owner", "admin", "it_support"].includes(currentRole) ? `${field("password", "Initial password", "At least 12 characters", "password")}<p class="form-help">Owner, admin, and IT support can set an initial password. Leave blank to send an email invitation instead.</p><div class="form-field"><label for="field-confirm-password">Confirm initial password</label><input id="field-confirm-password" name="confirmPassword" type="password" minlength="12" autocomplete="new-password"></div>` : '<p class="form-help">Leave password setup to an owner, admin, or IT support account. This account will send an email invitation.</p>'}`;
   }
   if (type === "inspections") {
     const templates = data.inspectionTemplates;
@@ -1774,6 +1788,18 @@ function openForm(kind, selectedInvoiceId = null) {
         toast("Authentication and a company workspace are required to create users.");
         return;
       }
+      const password = value("password");
+      const confirmPassword = value("confirmPassword");
+      if (password || confirmPassword) {
+        if (password !== confirmPassword) {
+          toast("The initial passwords do not match.");
+          return;
+        }
+        if (password.length < 12) {
+          toast("The initial password must contain at least 12 characters.");
+          return;
+        }
+      }
       const submitButton = event.currentTarget.querySelector("[type='submit']");
       submitButton.disabled = true;
       submitButton.textContent = "Creating...";
@@ -1783,6 +1809,7 @@ function openForm(kind, selectedInvoiceId = null) {
           email: value("email"),
           role: value("role"),
           shopId: currentShopId,
+          password: password || undefined,
           redirectTo: appRedirectUrl(),
         },
       });

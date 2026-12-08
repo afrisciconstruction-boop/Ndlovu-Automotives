@@ -38,6 +38,7 @@ Deno.serve(async (request) => {
     const fullName = String(body.fullName || "").trim();
     const role = String(body.role || "").trim();
     const shopId = String(body.shopId || "").trim();
+    const password = typeof body.password === "string" ? body.password : "";
     const allowedRoles = [
       "owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr",
       "sales", "service_advisor", "front_desk", "receptionist", "parts_storekeeper",
@@ -67,34 +68,82 @@ Deno.serve(async (request) => {
         !["owner", "admin", "it_support"].includes(callerMembership.role)) {
       throw new Error("Only an owner, admin, or IT support can assign this role.");
     }
+    const canSetPassword = ["owner", "admin", "it_support"].includes(callerMembership.role);
+    if (password && !canSetPassword) {
+      throw new Error("Only an owner, admin, or IT support account can create a password.");
+    }
+    if (password && password.length < 12) {
+      throw new Error("The password must contain at least 12 characters.");
+    }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: invitation, error: invitationError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, {
-        data: { full_name: fullName },
-        redirectTo: body.redirectTo,
-      });
-    let invitedUser = invitation?.user || null;
-    let invitationSent = Boolean(invitedUser);
-    if (invitationError) {
-      if (!["email_exists", "user_already_exists"].includes(invitationError.code || "")) {
-        throw invitationError;
-      }
-
-      let page = 1;
-      while (!invitedUser) {
-        const { data: users, error: usersError } = await adminClient.auth.admin.listUsers({
-          page,
-          perPage: 1000,
+    let invitedUser = null;
+    let invitationSent = false;
+    let passwordCreated = false;
+    if (password) {
+      const { data: created, error: createError } =
+        await adminClient.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: fullName },
         });
-        if (usersError) throw usersError;
-        invitedUser = users.users.find((candidate) => candidate.email?.toLowerCase() === email) || null;
-        if (invitedUser || users.users.length < 1000) break;
-        page += 1;
+      invitedUser = created?.user || null;
+      if (createError) {
+        if (!["email_exists", "user_already_exists"].includes(createError.code || "")) {
+          throw createError;
+        }
+        let page = 1;
+        while (!invitedUser) {
+          const { data: users, error: usersError } = await adminClient.auth.admin.listUsers({
+            page,
+            perPage: 1000,
+          });
+          if (usersError) throw usersError;
+          invitedUser = users.users.find((candidate) => candidate.email?.toLowerCase() === email) || null;
+          if (invitedUser || users.users.length < 1000) break;
+          page += 1;
+        }
+        if (!invitedUser) throw createError;
+        const { error: passwordError } = await adminClient.auth.admin.updateUserById(invitedUser.id, {
+          password,
+          email_confirm: true,
+          user_metadata: { ...invitedUser.user_metadata, full_name: fullName },
+        });
+        if (passwordError) throw passwordError;
+        passwordCreated = true;
+      } else {
+        passwordCreated = true;
       }
-      if (!invitedUser) throw invitationError;
+    } else {
+      const { data: invitation, error: invitationError } =
+        await adminClient.auth.admin.inviteUserByEmail(email, {
+          data: { full_name: fullName },
+          redirectTo: body.redirectTo,
+        });
+      invitedUser = invitation?.user || null;
+      invitationSent = Boolean(invitedUser);
+      if (!invitationError && !invitedUser) throw new Error("The user account could not be created.");
+      if (invitationError) {
+        if (!["email_exists", "user_already_exists"].includes(invitationError.code || "")) {
+          throw invitationError;
+        }
+
+        let page = 1;
+        while (!invitedUser) {
+          const { data: users, error: usersError } = await adminClient.auth.admin.listUsers({
+            page,
+            perPage: 1000,
+          });
+          if (usersError) throw usersError;
+          invitedUser = users.users.find((candidate) => candidate.email?.toLowerCase() === email) || null;
+          if (invitedUser || users.users.length < 1000) break;
+          page += 1;
+        }
+        if (!invitedUser) throw invitationError;
+      }
     }
     if (!invitedUser) throw new Error("The user account could not be created.");
 
@@ -124,16 +173,18 @@ Deno.serve(async (request) => {
       action: invitationSent ? "user_invited" : "user_added",
       entity_type: "shop_membership",
       entity_id: invitedUser.id,
-      details: { email, role, full_name: fullName, existing_account: !invitationSent },
+      details: { email, role, full_name: fullName, existing_account: !invitationSent && !passwordCreated, password_set: passwordCreated },
     });
     if (auditError) console.error("Could not write user-creation audit record.", auditError);
 
     return new Response(JSON.stringify({
       success: true,
       userId: invitedUser.id,
-      message: invitationSent
-        ? `Invitation sent to ${email}.`
-        : `Existing account ${email} added to the company as ${role}.`,
+      message: passwordCreated
+        ? `Account created for ${email} with the password set by the administrator.`
+        : invitationSent
+          ? `Invitation sent to ${email}.`
+          : `Existing account ${email} added to the company as ${role}.`,
     }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
