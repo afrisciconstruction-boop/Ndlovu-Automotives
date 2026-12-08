@@ -23,11 +23,12 @@ jobs:
       - name: Assemble public website files
         run: |
           mkdir -p _site
-          cp styles.css app.js supabase-config.js site-content.js website.css website.js _site/
+          cp styles.css app.js supabase-config.js site-content.js website.css website.js advertise.css _site/
           cp -R website-assets _site/website-assets
           cp index.html _site/app.html
           cp website.html _site/index.html
           cp website.html _site/website.html
+          cp advertise.html _site/advertise.html
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

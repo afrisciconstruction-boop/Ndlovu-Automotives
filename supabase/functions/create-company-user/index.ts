@@ -38,7 +38,7 @@ Deno.serve(async (request) => {
     const fullName = String(body.fullName || "").trim();
     const role = String(body.role || "").trim();
     const shopId = String(body.shopId || "").trim();
-    const allowedRoles = ["owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support"];
+    const allowedRoles = ["owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr"];
     if (!email || !fullName || !shopId || !allowedRoles.includes(role)) {
       throw new Error("A valid name, email, company, and role are required.");
     }

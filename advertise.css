@@ -1,0 +1,30 @@
+:root { --ink:#1b2a22; --green:#2e694d; --line:#dde7df; font-family:"DM Sans",sans-serif; color:var(--ink); background:#fff; }
+* { box-sizing:border-box; }
+body { margin:0; min-width:320px; }
+a { color:inherit; }
+.advert-header { height:82px; max-width:1180px; margin:auto; padding:0 30px; display:flex; align-items:center; justify-content:space-between; }
+.advert-brand { color:var(--ink); text-decoration:none; font:800 17px "Manrope",sans-serif; }
+.advert-brand strong { color:var(--green); }
+.advert-back { color:var(--green); font-size:13px; font-weight:700; text-decoration:none; }
+.advert-hero { min-height:520px; display:grid; grid-template-columns:1.2fr .8fr; align-items:center; gap:70px; padding:70px max(30px,calc((100% - 1120px)/2)); background:linear-gradient(135deg,#f4f7f4,#e7efea); }
+.advert-eyebrow { color:#60766a; font-size:12px; font-weight:800; letter-spacing:1.4px; }
+.advert-hero h1 { max-width:720px; margin:12px 0 20px; font:800 clamp(40px,6vw,68px)/1.06 "Manrope",sans-serif; letter-spacing:-3px; }
+.advert-hero > div > p:last-child { max-width:620px; color:#607069; font-size:17px; line-height:1.75; }
+.advert-hero-card { min-height:300px; display:flex; flex-direction:column; justify-content:flex-end; padding:34px; border:1px solid #fff; border-radius:18px; color:#fff; background:linear-gradient(145deg,#315d45,#17251f); box-shadow:0 25px 60px #1c3a2924; }
+.advert-hero-card span { margin-bottom:auto; color:#c3dac8; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; }
+.advert-hero-card strong { max-width:320px; font:800 28px/1.25 "Manrope",sans-serif; }
+.advert-hero-card p { max-width:320px; margin:12px 0 0; color:#d3e0d6; line-height:1.7; }
+.advert-section { max-width:1120px; margin:auto; padding:90px 30px; }
+.advert-heading h2 { max-width:620px; margin:8px 0 32px; font:800 38px/1.15 "Manrope",sans-serif; letter-spacing:-1.5px; }
+.advert-packages { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+.advert-packages article { min-height:280px; display:flex; flex-direction:column; padding:28px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 12px 35px #203c2a0a; }
+.advert-packages article > span { color:#91a097; font-size:12px; }
+.advert-packages h3 { margin:52px 0 10px; font:800 21px "Manrope",sans-serif; }
+.advert-packages p { margin:0 0 22px; color:#718078; line-height:1.7; }
+.advert-packages strong { margin-top:auto; color:var(--green); font-size:12px; text-transform:uppercase; letter-spacing:1px; }
+.advert-contact { display:flex; align-items:center; justify-content:space-between; gap:30px; max-width:1120px; margin:0 auto 80px; padding:38px; border-radius:16px; color:#fff; background:linear-gradient(135deg,#263d33,#2e694d); }
+.advert-contact h2 { margin:8px 0; font:800 28px "Manrope",sans-serif; }
+.advert-contact p:last-child { margin:0; color:#d3e0d6; }
+.advert-contact .advert-eyebrow { margin:0; color:#b6d2be; }
+.advert-contact a { flex-shrink:0; min-height:50px; display:inline-flex; align-items:center; gap:10px; padding:0 18px; border-radius:8px; color:var(--ink); background:#fff; font-size:13px; font-weight:800; text-decoration:none; }
+@media(max-width:800px){.advert-hero{grid-template-columns:1fr;gap:30px}.advert-packages{grid-template-columns:1fr}.advert-contact{margin-right:20px;margin-left:20px;align-items:flex-start;flex-direction:column}.advert-hero h1{font-size:43px}.advert-section{padding:65px 20px}.advert-header{padding:0 20px}.advert-hero{padding:50px 20px}.advert-hero-card{min-height:250px}.advert-heading h2{font-size:31px}}

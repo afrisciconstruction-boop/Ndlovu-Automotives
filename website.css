@@ -83,8 +83,16 @@ h1 span { color: var(--site-primary); }
 .service-card p { margin: 0; color: #728078; font-size: 14px; line-height: 1.75; }
 .service-contact { margin-top: 20px; color: #627168; font-size: 14px; line-height: 1.75; }
 .service-contact a { color: var(--site-primary); font-weight: 700; }
+.gallery-heading { margin-top: 42px; }
+.gallery-heading h3 { margin: 0 0 7px; font: 700 21px Manrope, sans-serif; }
+.gallery-heading p { max-width: 700px; margin: 0; color: #728078; font-size: 13px; line-height: 1.65; }
 .site-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
-.site-gallery img, .site-gallery iframe, .site-gallery video { width: 100%; aspect-ratio: 16 / 10; border: 0; border-radius: 11px; object-fit: cover; background: #edf0ed; box-shadow: 0 12px 28px #203c2a14; }
+.gallery-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #e9eee9; border-radius: 11px; background: #fff; box-shadow: 0 12px 28px #203c2a14; }
+.site-gallery img, .site-gallery iframe, .site-gallery video { display: block; width: 100%; aspect-ratio: 16 / 10; border: 0; object-fit: cover; background: #edf0ed; }
+.gallery-card figcaption { display: grid; gap: 5px; padding: 12px 14px; color: #687970; font-size: 12px; line-height: 1.5; }
+.gallery-card figcaption strong { color: #263d33; font-size: 14px; }
+.gallery-card figcaption small { color: #78867d; font-size: 11px; }
+.gallery-card figcaption a { color: var(--site-primary); }
 .site-gallery:empty { display: none; }
 body[data-layout="centered"] .hero { grid-template-columns: minmax(0, 1fr); gap: 30px; text-align: center; }
 body[data-layout="centered"] .hero-copy { max-width: 760px; margin: auto; }

@@ -1,4 +1,4 @@
-let data = { jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [] };
+let data = { jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [], payroll: [] };
 let isAdmin = false;
 let isITSupport = false;
 let currentShopId = null;
@@ -9,6 +9,7 @@ let currentPage = "overview";
 let jobFilter = "All jobs";
 let supportInbox = { conversations: [], tickets: [], loading: false, error: null };
 let siteSettingsUnavailable = false;
+let payrollUnavailable = false;
 let siteSettings = { ...window.NDLOVU_SITE_DEFAULTS };
 const websiteLayouts = ["classic", "centered", "editorial"];
 const pageContent = document.getElementById("page-content");
@@ -29,7 +30,7 @@ const dbStatusLabels = {
   cancelled: "Cancelled",
 };
 const dbStatusValues = Object.fromEntries(Object.entries(dbStatusLabels).map(([key, label]) => [label, key]));
-const emptyWorkspace = () => ({ jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [] });
+const emptyWorkspace = () => ({ jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [], payroll: [] });
 const canManageWebsite = () => isITSupport || ["owner", "admin"].includes(currentRole);
 
 async function loadWorkspaceData(role) {
@@ -97,6 +98,21 @@ async function loadWorkspaceData(role) {
     paymentRows = paymentsResult.data || [];
   }
 
+  let payrollRows = [];
+  payrollUnavailable = false;
+  if (role === "hr") {
+    const payrollResult = await supabaseClient
+      .from("payroll_records")
+      .select("id,employee_name,period_start,period_end,basic_salary,allowances,deductions,net_salary,status,created_at")
+      .eq("shop_id", currentShopId)
+      .order("period_end", { ascending: false });
+    if (payrollResult.error) {
+      payrollUnavailable = true;
+    } else {
+      payrollRows = payrollResult.data || [];
+    }
+  }
+
   const vehiclesByCustomer = new Map();
   for (const vehicle of vehiclesResult.data || []) {
     const list = vehiclesByCustomer.get(vehicle.customer_id) || [];
@@ -136,6 +152,17 @@ async function loadWorkspaceData(role) {
   }
 
   data = emptyWorkspace();
+  data.payroll = payrollRows.map((record) => ({
+    id: record.id,
+    employee: record.employee_name,
+    periodStart: record.period_start,
+    periodEnd: record.period_end,
+    basic: Number(record.basic_salary),
+    allowances: Number(record.allowances),
+    deductions: Number(record.deductions),
+    net: Number(record.net_salary),
+    status: record.status,
+  }));
   data.customers = (customersResult.data || []).map((customer) => {
     const vehicles = vehiclesByCustomer.get(customer.id) || [];
     const spend = invoiceRows.filter((invoice) => invoice.customer_id === customer.id && invoice.status === "paid")
@@ -504,6 +531,7 @@ function teamPage() {
     ["technician", "Technician"],
     ["supervisor", "Supervisor"],
     ["accounts", "Accounts"],
+    ["hr", "HR"],
     ["manager", "Manager"],
     ...(canAssignElevatedRoles ? [["it_support", "IT support"], ["admin", "Admin"]] : []),
     ...(canAssignOwnerRole ? [["owner", "Owner"]] : []),
@@ -898,12 +926,36 @@ function itSupportPage() {
     </section>`;
 }
 
-const pageRenderers = { overview: overviewPage, jobs: jobsPage, customers: customersPage, inventory: inventoryPage, invoices: invoicesPage, team: teamPage, inspections: inspectionsPage, reports: reportsPage, admin: adminPage, "it-support": itSupportPage };
-const pageNames = { overview: "Overview", jobs: "Job cards", customers: "Customers", inventory: "Inventory", invoices: "Invoices", team: "Team", inspections: "Inspections", reports: "Reports", admin: "Admin insights", "it-support": "Website & IT" };
+function hrPayrollPage() {
+  const totals = data.payroll.reduce((sum, record) => sum + record.net, 0);
+  const paid = data.payroll.filter((record) => record.status === "paid").reduce((sum, record) => sum + record.net, 0);
+  const rows = data.payroll.length ? `<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Pay period</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th><th>Status</th></tr></thead><tbody>${data.payroll.map((record) => `<tr><td class="customer-cell">${escapeHTML(record.employee)}</td><td>${escapeHTML(record.periodStart)} to ${escapeHTML(record.periodEnd)}</td><td>${money(record.basic)}</td><td>${money(record.allowances)}</td><td>${money(record.deductions)}</td><td class="invoice-amount">${money(record.net)}</td><td>${statusBadge(record.status === "paid" ? "Paid" : "Draft")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="table-empty">No payroll records have been created.</div>';
+  return `${pageHeader("HR & Payroll", "Confidential employee pay periods and payroll records.", "", "")}
+    ${payrollUnavailable ? '<section class="panel"><div class="table-empty">Payroll records are unavailable. Apply the latest payroll database migration and reload.</div></section>' : ""}
+    <section class="stats-grid">${statCard("Net payroll", money(totals), "This period", "All visible payroll records", "R")}${statCard("Paid", money(paid), "Processed", "Completed payroll records", "✓")}${statCard("Employees", data.payroll.length ? new Set(data.payroll.map((record) => record.employee)).size : 0, "Payroll entries", "Unique employee names", "♧")}${statCard("Access", "HR only", "Restricted", "Visible to the HR role", "◉")}</section>
+    <section class="panel">
+      <div class="panel-header"><div><h2 class="panel-title">Create payroll record</h2><p class="panel-caption">Confidential HR information</p></div></div>
+      <form class="payroll-form" id="payroll-form">
+        <label>Employee name<input name="employeeName" maxlength="120" required></label>
+        <label>Period start<input name="periodStart" type="date" required></label>
+        <label>Period end<input name="periodEnd" type="date" required></label>
+        <label>Basic salary<input name="basicSalary" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Allowances<input name="allowances" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Deductions<input name="deductions" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Status<select name="status"><option value="draft">Draft</option><option value="paid">Paid</option></select></label>
+        <button class="button button-primary" type="submit">Save payroll record</button>
+      </form>
+    </section>
+    <section class="panel table-panel"><div class="panel-header"><div><h2 class="panel-title">Payroll register</h2><p class="panel-caption">Salary periods and net payments</p></div></div>${rows}</section>`;
+}
+
+const pageRenderers = { overview: overviewPage, jobs: jobsPage, customers: customersPage, inventory: inventoryPage, invoices: invoicesPage, team: teamPage, inspections: inspectionsPage, reports: reportsPage, hr: hrPayrollPage, admin: adminPage, "it-support": itSupportPage };
+const pageNames = { overview: "Overview", jobs: "Job cards", customers: "Customers", inventory: "Inventory", invoices: "Invoices", team: "Team", inspections: "Inspections", reports: "Reports", hr: "HR & Payroll", admin: "Admin insights", "it-support": "Website & IT" };
 
 function render() {
   if (currentPage === "admin" && !isAdmin) currentPage = "overview";
   if (currentPage === "it-support" && !canManageWebsite()) currentPage = "overview";
+  if (currentPage === "hr" && currentRole !== "hr") currentPage = "overview";
   pageContent.innerHTML = pageRenderers[currentPage]();
   document.getElementById("breadcrumb-current").textContent = pageNames[currentPage];
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.page === currentPage));
@@ -911,6 +963,8 @@ function render() {
   adminLink.hidden = !isAdmin;
   const itLink = document.querySelector(".it-nav-link");
   itLink.hidden = !canManageWebsite();
+  const hrLink = document.querySelector(".hr-nav-link");
+  hrLink.hidden = currentRole !== "hr";
   document.querySelector(".nav-link[data-page='invoices']").hidden =
     !["owner", "admin", "manager", "supervisor", "accounts"].includes(currentRole);
   const profileName = currentUserId ? currentUserName || "Company account" : "Company account";
@@ -935,6 +989,7 @@ function render() {
 
 function navigate(page) {
   if (!pageRenderers[page] || (page === "admin" && !isAdmin) || (page === "it-support" && !canManageWebsite()) ||
+      (page === "hr" && currentRole !== "hr") ||
       (page === "invoices" && !["owner", "admin", "manager", "supervisor", "accounts"].includes(currentRole))) return;
   currentPage = page;
   document.getElementById("sidebar").classList.remove("open");
@@ -944,6 +999,42 @@ function navigate(page) {
 
 function bindPageEvents() {
   pageContent.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.page)));
+  const payrollForm = document.getElementById("payroll-form");
+  if (payrollForm) payrollForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (currentRole !== "hr") {
+      toast("Payroll access is restricted to the HR role.");
+      return;
+    }
+    const submitButton = payrollForm.querySelector("[type='submit']");
+    submitButton.disabled = true;
+    try {
+      const formData = new FormData(payrollForm);
+      const periodStart = String(formData.get("periodStart"));
+      const periodEnd = String(formData.get("periodEnd"));
+      if (periodEnd < periodStart) throw new Error("The pay period end date must be after the start date.");
+      const { error } = await supabaseClient.from("payroll_records").insert({
+        shop_id: currentShopId,
+        employee_name: String(formData.get("employeeName")).trim(),
+        period_start: periodStart,
+        period_end: periodEnd,
+        basic_salary: Number(formData.get("basicSalary")),
+        allowances: Number(formData.get("allowances")),
+        deductions: Number(formData.get("deductions")),
+        status: String(formData.get("status")),
+        created_by: currentUserId,
+      });
+      if (error) throw error;
+      await loadWorkspaceData(currentRole);
+      render();
+      toast("Payroll record saved.");
+    } catch (error) {
+      console.error("Could not save payroll record.", error);
+      toast(error.message || "Payroll record could not be saved.");
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
   pageContent.querySelectorAll("[data-action^='new-']").forEach((button) => button.addEventListener("click", () => {
     openForm(button.dataset.action === "new-purchase-order" ? "purchase-orders" : currentPage);
   }));

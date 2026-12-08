@@ -2,7 +2,7 @@
   "name": "ndlovu-automotives",
   "private": true,
   "scripts": {
-    "start": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "start": "python3 -m http.server 4173 --bind 0.0.0.0",
     "check": "node --check app.js && node --check website.js && node --check site-content.js"
   }
 }
