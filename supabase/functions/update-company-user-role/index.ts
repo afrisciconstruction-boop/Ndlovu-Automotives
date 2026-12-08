@@ -38,7 +38,12 @@ Deno.serve(async (request) => {
     const userId = String(body.userId || "").trim();
     const role = String(body.role || "").trim();
     const fullName = String(body.fullName || "").trim();
-    const allowedRoles = ["owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr"];
+    const allowedRoles = [
+      "owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr",
+      "sales", "service_advisor", "front_desk", "receptionist", "parts_storekeeper",
+      "inventory_controller", "procurement", "bodyshop", "painter", "panel_beater",
+      "quality_controller", "driver",
+    ];
     if (!shopId || !userId || !allowedRoles.includes(role)) {
       throw new Error("A valid company, user, and role are required.");
     }
@@ -55,7 +60,7 @@ Deno.serve(async (request) => {
       .maybeSingle();
     if (membershipError || !callerMembership) throw new Error("You do not belong to this company.");
 
-    const creatorRoles = ["owner", "admin", "manager", "supervisor", "it_support"];
+    const creatorRoles = ["owner", "admin", "manager", "supervisor", "it_support", "hr"];
     if (!creatorRoles.includes(callerMembership.role)) {
       throw new Error("You do not have permission to change company roles.");
     }

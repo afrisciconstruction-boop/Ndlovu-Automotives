@@ -1,0 +1,12 @@
+alter type public.workshop_role add value if not exists 'sales';
+alter type public.workshop_role add value if not exists 'service_advisor';
+alter type public.workshop_role add value if not exists 'front_desk';
+alter type public.workshop_role add value if not exists 'receptionist';
+alter type public.workshop_role add value if not exists 'parts_storekeeper';
+alter type public.workshop_role add value if not exists 'inventory_controller';
+alter type public.workshop_role add value if not exists 'procurement';
+alter type public.workshop_role add value if not exists 'bodyshop';
+alter type public.workshop_role add value if not exists 'painter';
+alter type public.workshop_role add value if not exists 'panel_beater';
+alter type public.workshop_role add value if not exists 'quality_controller';
+alter type public.workshop_role add value if not exists 'driver';

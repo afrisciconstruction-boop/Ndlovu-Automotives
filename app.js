@@ -32,6 +32,29 @@ const dbStatusLabels = {
 const dbStatusValues = Object.fromEntries(Object.entries(dbStatusLabels).map(([key, label]) => [label, key]));
 const emptyWorkspace = () => ({ jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [], payroll: [] });
 const canManageWebsite = () => isITSupport || ["owner", "admin"].includes(currentRole);
+const roleTools = {
+  owner: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin", "it-support"],
+  admin: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin", "it-support"],
+  manager: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
+  supervisor: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
+  technician: ["overview", "jobs", "customers", "inspections"],
+  accounts: ["overview", "jobs", "customers", "inventory", "invoices", "reports"],
+  hr: ["overview", "team", "hr"],
+  it_support: ["overview", "team", "it-support"],
+  sales: ["overview", "jobs", "customers", "invoices", "reports"],
+  service_advisor: ["overview", "jobs", "customers", "invoices", "inspections"],
+  front_desk: ["overview", "jobs", "customers", "invoices"],
+  receptionist: ["overview", "jobs", "customers", "invoices"],
+  parts_storekeeper: ["overview", "inventory", "reports"],
+  inventory_controller: ["overview", "inventory", "reports"],
+  bodyshop: ["overview", "jobs", "customers", "inspections"],
+  painter: ["overview", "jobs", "inspections"],
+  panel_beater: ["overview", "jobs", "inspections"],
+  quality_controller: ["overview", "jobs", "inspections", "reports"],
+  driver: ["overview", "jobs"],
+  procurement: ["overview", "inventory", "invoices", "reports"],
+};
+const canAccessPage = (page) => Boolean(currentRole && (roleTools[currentRole] || []).includes(page));
 
 async function loadWorkspaceData(role) {
   if (!supabaseClient || !currentShopId) throw new Error("Company database connection is not ready.");
@@ -80,7 +103,7 @@ async function loadWorkspaceData(role) {
     if (result.error) throw new Error(`Could not load ${label}: ${result.error.message}`);
   }
 
-  const canReadInvoices = ["owner", "admin", "manager", "supervisor", "accounts"].includes(role);
+  const canReadInvoices = ["owner", "admin", "manager", "supervisor", "accounts", "sales", "service_advisor", "front_desk", "receptionist", "procurement"].includes(role);
   let invoiceRows = [];
   let invoiceSummaries = [];
   let paymentRows = [];
@@ -524,11 +547,23 @@ function invoicesPage() {
 }
 
 function teamPage() {
-  const canInvite = ["owner", "admin", "manager", "supervisor", "it_support"].includes(currentRole);
+  const canInvite = ["owner", "admin", "manager", "supervisor", "it_support", "hr"].includes(currentRole);
   const canAssignElevatedRoles = ["owner", "admin", "it_support"].includes(currentRole);
   const canAssignOwnerRole = ["owner", "admin"].includes(currentRole);
   const roles = [
+    ["sales", "Sales"],
+    ["service_advisor", "Service Advisor"],
+    ["front_desk", "Front Desk"],
+    ["receptionist", "Receptionist"],
     ["technician", "Technician"],
+    ["bodyshop", "Bodyshop"],
+    ["painter", "Painter"],
+    ["panel_beater", "Panel Beater"],
+    ["quality_controller", "Quality Controller"],
+    ["parts_storekeeper", "Parts / Storekeeper"],
+    ["inventory_controller", "Inventory Controller"],
+    ["procurement", "Procurement"],
+    ["driver", "Driver"],
     ["supervisor", "Supervisor"],
     ["accounts", "Accounts"],
     ["hr", "HR"],
@@ -953,9 +988,7 @@ const pageRenderers = { overview: overviewPage, jobs: jobsPage, customers: custo
 const pageNames = { overview: "Overview", jobs: "Job cards", customers: "Customers", inventory: "Inventory", invoices: "Invoices", team: "Team", inspections: "Inspections", reports: "Reports", hr: "HR & Payroll", admin: "Admin insights", "it-support": "Website & IT" };
 
 function render() {
-  if (currentPage === "admin" && !isAdmin) currentPage = "overview";
-  if (currentPage === "it-support" && !canManageWebsite()) currentPage = "overview";
-  if (currentPage === "hr" && currentRole !== "hr") currentPage = "overview";
+  if (!canAccessPage(currentPage)) currentPage = "overview";
   pageContent.innerHTML = pageRenderers[currentPage]();
   document.getElementById("breadcrumb-current").textContent = pageNames[currentPage];
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.page === currentPage));
@@ -965,8 +998,9 @@ function render() {
   itLink.hidden = !canManageWebsite();
   const hrLink = document.querySelector(".hr-nav-link");
   hrLink.hidden = currentRole !== "hr";
-  document.querySelector(".nav-link[data-page='invoices']").hidden =
-    !["owner", "admin", "manager", "supervisor", "accounts"].includes(currentRole);
+  document.querySelectorAll(".nav-link[data-page]").forEach((link) => {
+    link.hidden = !canAccessPage(link.dataset.page);
+  });
   const profileName = currentUserId ? currentUserName || "Company account" : "Company account";
   const profileRole = currentUserId ? currentRole || "Member" : "Sign in required";
   document.getElementById("role-avatar").textContent = initials(profileName);
@@ -988,9 +1022,7 @@ function render() {
 }
 
 function navigate(page) {
-  if (!pageRenderers[page] || (page === "admin" && !isAdmin) || (page === "it-support" && !canManageWebsite()) ||
-      (page === "hr" && currentRole !== "hr") ||
-      (page === "invoices" && !["owner", "admin", "manager", "supervisor", "accounts"].includes(currentRole))) return;
+  if (!pageRenderers[page] || !canAccessPage(page)) return;
   currentPage = page;
   document.getElementById("sidebar").classList.remove("open");
   render();

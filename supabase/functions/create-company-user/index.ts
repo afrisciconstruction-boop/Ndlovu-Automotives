@@ -38,7 +38,12 @@ Deno.serve(async (request) => {
     const fullName = String(body.fullName || "").trim();
     const role = String(body.role || "").trim();
     const shopId = String(body.shopId || "").trim();
-    const allowedRoles = ["owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr"];
+    const allowedRoles = [
+      "owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr",
+      "sales", "service_advisor", "front_desk", "receptionist", "parts_storekeeper",
+      "inventory_controller", "procurement", "bodyshop", "painter", "panel_beater",
+      "quality_controller", "driver",
+    ];
     if (!email || !fullName || !shopId || !allowedRoles.includes(role)) {
       throw new Error("A valid name, email, company, and role are required.");
     }
@@ -51,7 +56,7 @@ Deno.serve(async (request) => {
       .maybeSingle();
     if (membershipError || !callerMembership) throw new Error("You do not belong to this company.");
 
-    const creatorRoles = ["owner", "admin", "manager", "supervisor", "it_support"];
+    const creatorRoles = ["owner", "admin", "manager", "supervisor", "it_support", "hr"];
     if (!creatorRoles.includes(callerMembership.role)) {
       throw new Error("You do not have permission to create users.");
     }
