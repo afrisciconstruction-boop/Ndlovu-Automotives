@@ -27,4 +27,24 @@ a { color:inherit; }
 .advert-contact p:last-child { margin:0; color:#d3e0d6; }
 .advert-contact .advert-eyebrow { margin:0; color:#b6d2be; }
 .advert-contact a { flex-shrink:0; min-height:50px; display:inline-flex; align-items:center; gap:10px; padding:0 18px; border-radius:8px; color:var(--ink); background:#fff; font-size:13px; font-weight:800; text-decoration:none; }
-@media(max-width:800px){.advert-hero{grid-template-columns:1fr;gap:30px}.advert-packages{grid-template-columns:1fr}.advert-contact{margin-right:20px;margin-left:20px;align-items:flex-start;flex-direction:column}.advert-hero h1{font-size:43px}.advert-section{padding:65px 20px}.advert-header{padding:0 20px}.advert-hero{padding:50px 20px}.advert-hero-card{min-height:250px}.advert-heading h2{font-size:31px}}
+.advert-header nav { display:flex; align-items:center; gap:30px; color:#657269; font-size:14px; }
+.advert-header nav a { text-decoration:none; }
+.advert-header nav .nav-cta { padding:11px 15px; border:1px solid #dfe8df; border-radius:7px; color:var(--green); font-weight:700; }
+.advert-header.advert-header { max-width:1200px; height:82px; }
+.advert-hero-card.hero-card { max-width:none; padding:12px; border-radius:14px; transform:none; background:#fff; }
+.advert-hero-media { overflow:hidden; border-radius:10px; }
+.advert-hero-media video { width:100%; aspect-ratio:16/10; display:block; object-fit:cover; }
+.advert-hero-copy { padding:20px 18px 14px; }
+.advert-hero-copy span { color:#60766a; font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; }
+.advert-hero-copy strong { display:block; margin:10px 0 8px; color:var(--ink); font:800 24px/1.25 Manrope,sans-serif; }
+.advert-hero-copy p { color:#687970; }
+.advert-gallery { max-width:1120px; margin:auto; padding:20px 30px 75px; }
+.advert-gallery .gallery-heading h2 { margin:8px 0 28px; font:800 34px/1.2 Manrope,sans-serif; letter-spacing:-1px; }
+.advert-media-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.advert-media-grid figure { min-width:0; margin:0; overflow:hidden; border:1px solid #e5ebe6; border-radius:11px; background:#fff; box-shadow:0 12px 28px #203c2a14; }
+.advert-media-grid img,.advert-media-grid video { width:100%; aspect-ratio:16/10; display:block; object-fit:cover; background:#edf0ed; }
+.advert-media-grid figcaption { display:grid; gap:5px; padding:13px 14px; }
+.advert-media-grid figcaption strong { color:#263d33; font:700 14px Manrope,sans-serif; }
+.advert-media-grid figcaption span { color:#78867d; font-size:12px; }
+@media(max-width:800px){.advert-hero{grid-template-columns:1fr;gap:30px}.advert-packages{grid-template-columns:1fr}.advert-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.advert-contact{margin-right:20px;margin-left:20px;align-items:flex-start;flex-direction:column}.advert-hero h1{font-size:43px}.advert-section{padding:65px 20px}.advert-header{padding:0 20px}.advert-hero{padding:50px 20px}.advert-hero-card{min-height:250px}.advert-heading h2{font-size:31px}.advert-header nav{gap:14px;font-size:12px}.advert-header nav a:not(.nav-cta){display:none}}
+@media(max-width:520px){.advert-media-grid{grid-template-columns:1fr}.advert-gallery{padding-right:19px;padding-left:19px}.advert-gallery .gallery-heading h2{font-size:28px}.advert-header nav .nav-cta{padding:9px 10px}}

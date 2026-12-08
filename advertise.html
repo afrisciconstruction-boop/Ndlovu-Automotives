@@ -9,12 +9,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="website.css">
     <link rel="stylesheet" href="advertise.css">
   </head>
   <body>
-    <header class="advert-header">
-      <a class="advert-brand" href="website.html" aria-label="Back to Ndlovu Automotives">Ndlovu <strong>Automotives</strong></a>
-      <a class="advert-back" href="website.html">Visit main website <span aria-hidden="true">↗</span></a>
+    <header class="advert-header site-header">
+      <a class="advert-brand brand" href="website.html" aria-label="Back to Ndlovu Automotives"><span class="brand-mark" aria-hidden="true">N</span><span>Ndlovu <strong>Automotives</strong></span></a>
+      <nav aria-label="Advertising navigation">
+        <a href="website.html">Main website</a>
+        <a href="#advertising-options">Advertising options</a>
+        <a class="nav-cta" href="#advertising-contact">Partner with us <span aria-hidden="true">↘</span></a>
+      </nav>
     </header>
     <main>
       <section class="advert-hero">
@@ -23,13 +28,21 @@
           <h1>Put your brand where drivers and vehicle owners are ready to act.</h1>
           <p>Connect with Ndlovu Automotives customers through a focused, trusted automotive audience.</p>
         </div>
-        <aside class="advert-hero-card">
-          <span>Sponsored partner</span>
-          <strong>Reach a motivated local audience</strong>
-          <p>Showcase your products, services, promotions, or fleet solutions.</p>
+        <aside class="advert-hero-card hero-card">
+          <div class="advert-hero-media">
+            <video autoplay muted loop playsinline preload="metadata" aria-label="Automotive workshop video">
+              <source src="website-assets/catalogue-workshop-tour.webm" type="video/webm">
+              <source src="website-assets/catalogue-workshop-tour.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div class="advert-hero-copy">
+            <span>Sponsored partner</span>
+            <strong>Reach a motivated local audience</strong>
+            <p>Showcase your products, services, promotions, or fleet solutions.</p>
+          </div>
         </aside>
       </section>
-      <section class="advert-section">
+      <section class="advert-section" id="advertising-options">
         <div class="advert-heading">
           <p class="advert-eyebrow">ADVERTISEMENT OPTIONS</p>
           <h2>Choose a visible, measurable partnership</h2>
@@ -40,10 +53,38 @@
           <article><span>03</span><h3>Partner spotlight</h3><p>A dedicated partner profile that presents your brand, benefits, contact details, and catalogue.</p><strong>Premium</strong></article>
         </div>
       </section>
-      <section class="advert-contact">
+      <section class="advert-gallery" aria-label="Advertising showcase gallery">
+        <div class="gallery-heading">
+          <p class="advert-eyebrow">CAMPAIGN MEDIA</p>
+          <h2>Premium placements for every automotive brand</h2>
+        </div>
+        <div class="advert-media-grid">
+          <figure><img src="website-assets/catalogue-motorcycle-service.jpg" alt="Motorcycle servicing" loading="lazy"><figcaption><strong>Service partner</strong><span>Product and maintenance campaigns</span></figcaption></figure>
+          <figure><img src="website-assets/catalogue-workshop-inspection.jpg" alt="Workshop component inspection" loading="lazy"><figcaption><strong>Parts partner</strong><span>Product launch and fitment</span></figcaption></figure>
+          <figure><img src="website-assets/catalogue-vehicle-bodywork.jpg" alt="Vehicle bodywork preparation" loading="lazy"><figcaption><strong>Bodyshop partner</strong><span>Local and trade promotion</span></figcaption></figure>
+          <figure><img src="website-assets/workshop-diagnostics.jpg" alt="Vehicle diagnostic workstation" loading="lazy"><figcaption><strong>Technology partner</strong><span>Diagnostics and connected services</span></figcaption></figure>
+          <figure><video autoplay muted loop playsinline preload="metadata" aria-label="Looping workshop repair video"><source src="website-assets/catalogue-workshop-tour.webm" type="video/webm"><source src="website-assets/catalogue-workshop-tour.mp4" type="video/mp4"></video><figcaption><strong>Featured video</strong><span>Prominent campaign placement</span></figcaption></figure>
+          <figure><img src="website-assets/garage-service.jpg" alt="Vehicle garage service" loading="lazy"><figcaption><strong>Fleet partner</strong><span>Fleet support and fleet offers</span></figcaption></figure>
+        </div>
+      </section>
+      <section class="vehicle-brands" aria-label="Vehicle brands">
+        <div>
+          <p class="advert-eyebrow">AUDIENCE REACH</p>
+          <h2>Reach owners of leading vehicle brands</h2>
+        </div>
+        <div class="brand-showcase">
+          <span>TOYOTA</span><span>FORD</span><span>BMW</span><span>VW</span><span>MERCEDES-BENZ</span><span>HYUNDAI</span>
+        </div>
+      </section>
+      <section class="advert-contact" id="advertising-contact">
         <div><p class="advert-eyebrow">WORK WITH US</p><h2>Start a campaign that fits your business.</h2><p>Request availability, campaign specifications, and a tailored advertising quote.</p></div>
         <a href="mailto:advertising@ndlovuautomotives.co.za?subject=Advertising%20enquiry">Request advertising details <span aria-hidden="true">→</span></a>
       </section>
     </main>
+    <footer class="site-footer">
+      <a class="brand footer-brand" href="website.html"><span class="brand-mark" aria-hidden="true">N</span><span>Ndlovu <strong>Automotives</strong></span></a>
+      <span>Automotive service, repair, and partnership opportunities.</span>
+      <a href="website.html">Visit main website ↗</a>
+    </footer>
   </body>
 </html>
