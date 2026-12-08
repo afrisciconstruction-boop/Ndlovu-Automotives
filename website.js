@@ -107,7 +107,7 @@ function renderWebsite(settings) {
           url.pathname.startsWith("/storage/v1/object/public/website-media/")) {
         const extension = url.pathname.match(/\.(mp4|webm|ogv)$/i)?.[1]?.toLowerCase();
         const type = { mp4: "video/mp4", webm: "video/webm", ogv: "video/ogg" }[extension];
-        if (type) return `<video controls preload="metadata"><source src="${escapeHTML(url.href)}" type="${type}">Your browser does not support this video.</video>`;
+        if (type) return `<video autoplay muted loop playsinline controls preload="metadata"><source src="${escapeHTML(url.href)}" type="${type}">Your browser does not support this video.</video>`;
       }
     } catch {
       return videoEmbedUrl(value)
@@ -123,7 +123,7 @@ function renderWebsite(settings) {
     const src = new URL(media.src, window.location.href).href;
     const credit = `Media by <a href="${escapeHTML(media.creatorUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(media.creator)}</a> · <a href="${escapeHTML(media.sourceUrl)}" target="_blank" rel="noopener noreferrer">Source</a> · <a href="${escapeHTML(media.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(media.license)}</a>`;
     const mediaElement = media.type === "video"
-      ? `<video controls preload="metadata" poster="website-assets/catalogue-motorcycle-service.jpg"><source src="${escapeHTML(src)}" type="video/webm"><source src="${escapeHTML(new URL("website-assets/catalogue-workshop-tour.mp4", window.location.href).href)}" type="video/mp4">${escapeHTML(media.alt)}</video>`
+      ? `<video autoplay muted loop playsinline controls preload="metadata" poster="website-assets/catalogue-motorcycle-service.jpg"><source src="${escapeHTML(src)}" type="video/webm"><source src="${escapeHTML(new URL("website-assets/catalogue-workshop-tour.mp4", window.location.href).href)}" type="video/mp4">${escapeHTML(media.alt)}</video>`
       : `<img src="${escapeHTML(src)}" alt="${escapeHTML(media.alt)}" loading="lazy">`;
     return `<figure class="gallery-card">${mediaElement}<figcaption><strong>${escapeHTML(media.title)}</strong><small>${credit}</small></figcaption></figure>`;
   });

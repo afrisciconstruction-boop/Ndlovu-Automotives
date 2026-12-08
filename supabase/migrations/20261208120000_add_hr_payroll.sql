@@ -1,5 +1,3 @@
-alter type public.workshop_role add value if not exists 'hr';
-
 create table public.payroll_records (
   id uuid primary key default extensions.gen_random_uuid(),
   shop_id uuid not null references public.shops(id) on delete cascade,

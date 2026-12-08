@@ -13,6 +13,8 @@ window.NDLOVU_SITE_DEFAULTS = {
   services: [
     { name: "Vehicle servicing", description: "Routine maintenance and fluid checks to help keep your vehicle in good condition." },
     { name: "Diagnostics and repairs", description: "Workshop diagnostics and repair support for common vehicle issues." },
+    { name: "Car diagnostics", description: "Computer-assisted fault scanning and diagnostic testing to identify engine, electrical, sensor, and performance issues." },
+    { name: "Car key programming", description: "Programming, coding, and key-related vehicle support, subject to ownership verification and workshop capability." },
     { name: "Brake and tyre checks", description: "Practical checks to help identify wear and maintenance needs." },
   ],
   photos: [
@@ -75,6 +77,9 @@ window.NDLOVU_THEME_PALETTES = {
   navy: { primary: "#35546f", dark: "#29465e", pale: "#edf3f7" },
   charcoal: { primary: "#565a57", dark: "#414542", pale: "#f0f1ef" },
   burgundy: { primary: "#7a4549", dark: "#603438", pale: "#f7eeee" },
+  aerospace: { primary: "#3568a8", dark: "#1d3557", pale: "#edf4fb" },
+  "automotive 3d": { primary: "#d26938", dark: "#74391f", pale: "#f8eee7" },
+  "neon engineering": { primary: "#00a7a7", dark: "#163b43", pale: "#e7f7f6" },
 };
 
 window.NDLOVU_FONT_STACKS = {
