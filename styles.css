@@ -351,6 +351,16 @@ body, .app-shell, .main-content, .page-container { background-color: var(--canva
 .pending-email-notice strong { color: var(--ink); font-size: 11px; }
 .pending-email-notice span { color: var(--muted); font-size: 10px; }
 @media (max-width: 600px) { .pending-email-notice { align-items: flex-start; flex-direction: column; } }
+.share-website-panel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; max-width: 920px; margin: 18px 0; padding: 24px; }
+.share-website-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; color: var(--green); background: var(--green-pale); font-size: 24px; }
+.share-website-panel .panel-title { margin: 0; }
+.share-website-panel .panel-caption { margin: 6px 0 8px; }
+.share-website-url { color: var(--green); font-size: 12px; overflow-wrap: anywhere; }
+.share-website-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-guidance { max-width: 920px; margin-top: 18px; padding: 17px 20px; border-left: 3px solid var(--green); border-radius: 5px; background: var(--surface-alt); }
+.share-guidance strong { font-size: 12px; }
+.share-guidance p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+@media (max-width: 760px) { .share-website-panel { grid-template-columns: auto minmax(0, 1fr); } .share-website-actions { grid-column: 1 / -1; } }
 .auth-screen, .sidebar { background-color: var(--sidebar); }
 .nav-link:hover { background-color: var(--sidebar-hover); }
 .nav-link.active { background-color: var(--sidebar-active); }

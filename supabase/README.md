@@ -23,6 +23,9 @@ Supabase verification email; only confirmation changes the login email and
 company membership. The owner can remove and restore non-owner workspace
 access. This retains accounts and historical company records; inactive
 memberships no longer authorize access.
+The Advertising role receives a limited app view with a public website link and
+share/copy controls. It does not grant workshop records, website editing, or
+publishing access.
 If the page-access migration is not yet applied, the app falls back to the
 member's role permissions and hides per-user page controls until the database
 is updated.
@@ -190,7 +193,8 @@ configured in GitHub Pages later.
 purchase orders, inspections, turnaround tracking, checkout reservation,
 `20261208150000_admin_it_operational_edits.sql`,
 `20261208160000_add_member_page_access.sql`, and
-`20261208170000_add_team_chat.sql`. Deploy the account and role management
+`20261208170000_add_team_chat.sql`, and
+`20261209100000_add_advertising_role.sql`. Deploy the account and role management
 functions:
 
    ```sh

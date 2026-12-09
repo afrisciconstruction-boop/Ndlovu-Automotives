@@ -39,6 +39,7 @@ const roleTools = {
   owner: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
   admin: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
   it_support: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
+  advertising: ["overview"],
   manager: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
   supervisor: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
   technician: ["overview", "jobs", "customers", "inspections"],
@@ -128,6 +129,10 @@ function storeWorkspacePage() {
 
 async function loadWorkspaceData(role) {
   if (!supabaseClient || !currentShopId) throw new Error("Company database connection is not ready.");
+  if (role === "advertising") {
+    data = emptyWorkspace();
+    return;
+  }
   const { error: templateSeedError } = await supabaseClient.rpc("ensure_default_inspection_templates", {
     target_shop_id: currentShopId,
   });
@@ -584,6 +589,12 @@ function invoiceTable(invoices) {
 }
 
 function overviewPage() {
+  if (currentRole === "advertising") {
+    const publicUrl = publicWebsiteUrl();
+    return `<div class="page-heading"><div><div class="eyebrow">NDLOVU AUTOMOTIVES&nbsp; / &nbsp;ADVERTISING</div><h1>Share the public website</h1><p class="page-subtitle">Send customers and partners to the Ndlovu Automotives public website.</p></div></div>
+      <section class="panel share-website-panel"><span class="share-website-icon" aria-hidden="true">↗</span><div><h2 class="panel-title">Public website link</h2><p class="panel-caption">Share the public site to promote the workshop and its services.</p><a class="share-website-url" href="${escapeHTML(publicUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(publicUrl)}</a></div><div class="share-website-actions"><button class="button button-primary" type="button" data-share-public-site="share">Share website</button><button class="button" type="button" data-share-public-site="copy">Copy link</button></div></section>
+      <section class="share-guidance"><strong>Advertising access</strong><p>This role can share the public website and use team chat. Workshop records and website publishing controls remain restricted to their assigned roles.</p></section>`;
+  }
   const activeJobs = data.jobs.filter((job) => job.status !== "Ready for pickup").length;
   const todayJobs = data.jobs.filter((job) => job.due === "Today");
   const lowStock = data.inventory.filter((item) => item.stock <= item.minimum);
@@ -609,6 +620,38 @@ function overviewPage() {
           <div class="activity-list">${recentJobs.map((job) => `<div class="activity-item"><span class="activity-marker"></span><span class="activity-copy"><strong>${escapeHTML(job.customer)}</strong> · ${escapeHTML(job.service)}<time>${escapeHTML(job.id)} · ${escapeHTML(job.status)}</time></span></div>`).join("") || '<div class="table-empty">No job cards have been created.</div>'}</div></article>
       </div>
     </section>`;
+}
+
+function publicWebsiteUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  if (url.hostname.endsWith(".github.io")) {
+    url.pathname = url.pathname.replace(/(?:app|index)\.html$/, "");
+  } else {
+    url.pathname = url.pathname.replace(/(?:app|index)\.html$/, "website.html");
+  }
+  return url.href;
+}
+
+async function sharePublicWebsite(action) {
+  const url = publicWebsiteUrl();
+  const shareData = { title: `${siteSettings.brandName} public website`, text: `Visit ${siteSettings.brandName}.`, url };
+  if (action === "share" && typeof navigator.share === "function") {
+    try {
+      await navigator.share(shareData);
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      console.warn("Native website sharing was unavailable; copying the link instead.", error);
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Public website link copied.");
+  } catch {
+    window.prompt("Copy the public website link:", url);
+  }
 }
 
 function jobsPage() {
@@ -658,6 +701,7 @@ function teamPage() {
   const canEditOwnerAccounts = currentRole === "owner";
   const canManageAccess = currentRole === "owner";
   const roles = [
+    ["advertising", "Advertising"],
     ["sales", "Sales"],
     ["service_advisor", "Service Advisor"],
     ["front_desk", "Front Desk"],
@@ -1236,6 +1280,11 @@ function render() {
   document.querySelectorAll(".nav-link[data-page]").forEach((link) => {
     link.hidden = !canAccessPage(link.dataset.page);
   });
+  if (currentRole === "advertising") {
+    document.getElementById("breadcrumb-current").textContent = "Share website";
+    const overviewLink = document.querySelector('.nav-link[data-page="overview"]');
+    if (overviewLink) overviewLink.innerHTML = '<span class="nav-icon">↗</span>Share website';
+  }
   const profileName = currentUserId ? currentUserName || "Company account" : "Company account";
   const profileRole = currentUserId ? currentRole || "Member" : "Sign in required";
   document.getElementById("role-avatar").textContent = initials(profileName);
@@ -1304,6 +1353,10 @@ function navigate(page) {
 
 function bindPageEvents() {
   pageContent.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.page)));
+  pageContent.querySelectorAll("[data-share-public-site]").forEach((button) => button.addEventListener("click", () => {
+    if (currentRole !== "advertising") return;
+    void sharePublicWebsite(button.dataset.sharePublicSite);
+  }));
   const payrollForm = document.getElementById("payroll-form");
   if (payrollForm) payrollForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1882,6 +1935,7 @@ function openForm(kind, selectedInvoiceId = null) {
   }
   if (type === "team") {
     const roles = [
+      ["advertising", "Advertising"],
       ["sales", "Sales"],
       ["service_advisor", "Service Advisor"],
       ["front_desk", "Front Desk"],
@@ -2739,13 +2793,18 @@ async function loadCompanyMembership(user) {
     authError.textContent = error.message || "Could not load company records.";
     return false;
   }
-  try {
-    await loadSiteSettings();
-  } catch (error) {
-    console.error("Could not load website settings.", error);
-    siteSettingsUnavailable = true;
+  if (membership.role === "advertising") {
     siteSettings = { ...window.NDLOVU_SITE_DEFAULTS };
     applyTheme(siteSettings.appTheme, siteSettings.appFont);
+  } else {
+    try {
+      await loadSiteSettings();
+    } catch (error) {
+      console.error("Could not load website settings.", error);
+      siteSettingsUnavailable = true;
+      siteSettings = { ...window.NDLOVU_SITE_DEFAULTS };
+      applyTheme(siteSettings.appTheme, siteSettings.appFont);
+    }
   }
   restoreWorkspacePage(user.id, currentShopId);
   render();

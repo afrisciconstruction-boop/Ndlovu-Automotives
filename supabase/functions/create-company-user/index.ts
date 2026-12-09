@@ -46,6 +46,7 @@ Deno.serve(async (request) => {
       "sales", "service_advisor", "front_desk", "receptionist", "parts_storekeeper",
       "inventory_controller", "procurement", "bodyshop", "painter", "panel_beater",
       "quality_controller", "driver",
+      "advertising",
     ];
     if (!email || !fullName || !shopId || !allowedRoles.includes(role)) {
       throw new Error("A valid name, email, company, and role are required.");
