@@ -66,7 +66,10 @@ async function invokeFunction(name, token, body) {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      ...body,
+      confirmationPassword: body.confirmationPassword ?? password,
+    }),
   });
   return { status: response.status, body: await response.json() };
 }
@@ -86,7 +89,7 @@ function runSql(sql) {
     "ON_ERROR_STOP=1",
     "-c",
     sql,
-  ], { stdio: "ignore" });
+  ], { encoding: "utf8" });
 }
 
 test("company user functions enforce the role authority matrix", async (t) => {
@@ -136,6 +139,15 @@ test("company user functions enforce the role authority matrix", async (t) => {
   assert.equal(created.status, 200, `User creation failed: ${JSON.stringify(created.body)}`);
   assert.equal(created.body.userId, existing.id);
 
+  const creationWithoutPassword = await invokeFunction("create-company-user", itToken, {
+    shopId,
+    fullName: "Unattached Test User",
+    email: unattached.email,
+    role: "supervisor",
+    confirmationPassword: "",
+  });
+  assert.equal(creationWithoutPassword.status, 400);
+
   const itCannotCreateOwner = await invokeFunction("create-company-user", itToken, {
     shopId,
     fullName: "Unattached Test User",
@@ -167,12 +179,30 @@ test("company user functions enforce the role authority matrix", async (t) => {
   });
   assert.equal(itCannotAssignOwner.status, 400);
 
+  const pendingOwnerEmail = `verified-owner-${randomUUID()}@example.test`;
   const itCannotEditOwner = await invokeFunction("update-company-user-role", itToken, {
     shopId,
     userId: ownerTarget.id,
-    role: "technician",
+    fullName: "Updated Owner Account",
+    workEmail: pendingOwnerEmail,
+    role: "owner",
   });
   assert.equal(itCannotEditOwner.status, 400);
+
+  const ownerCanEditOwner = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: ownerTarget.id,
+    fullName: "Updated Owner Account",
+    workEmail: pendingOwnerEmail,
+    role: "owner",
+  });
+  assert.equal(ownerCanEditOwner.status, 200);
+  assert.match(ownerCanEditOwner.body.message, /current login stays active until they confirm/i);
+  assert.equal(runSql(`select email from auth.users where id = '${ownerTarget.id}';`).trim(), ownerTarget.email);
+  assert.equal(runSql(`
+    select pending_work_email from public.shop_memberships
+    where shop_id = '${shopId}' and user_id = '${ownerTarget.id}';
+  `).trim(), pendingOwnerEmail);
 
   const itCannotChangeOwnRole = await invokeFunction("update-company-user-role", itToken, {
     shopId,
@@ -195,10 +225,150 @@ test("company user functions enforce the role authority matrix", async (t) => {
   });
   assert.equal(nonMemberCannotEdit.status, 400);
 
+  const itCannotRemoveWorkspaceAccess = await invokeFunction("set-company-user-access", itToken, {
+    shopId,
+    userId: target.id,
+    active: false,
+  });
+  assert.equal(itCannotRemoveWorkspaceAccess.status, 400);
+
+  const ownerCannotRemoveOwnAccess = await invokeFunction("set-company-user-access", ownerToken, {
+    shopId,
+    userId: owner.id,
+    active: false,
+    confirmationPassword: "wrong-current-password",
+  });
+  assert.equal(ownerCannotRemoveOwnAccess.status, 400);
+
+  const ownerCannotRemoveAnotherOwner = await invokeFunction("set-company-user-access", ownerToken, {
+    shopId,
+    userId: ownerTarget.id,
+    active: false,
+  });
+  assert.equal(ownerCannotRemoveAnotherOwner.status, 400);
+
+  const itCannotDemoteOwnerWhenAnotherRemains = await invokeFunction("update-company-user-role", itToken, {
+    shopId,
+    userId: ownerTarget.id,
+    role: "technician",
+  });
+  assert.equal(itCannotDemoteOwnerWhenAnotherRemains.status, 400);
+
+  const ownerDemotesSecondOwner = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: ownerTarget.id,
+    role: "technician",
+  });
+  assert.equal(ownerDemotesSecondOwner.status, 200);
+  const ownerCannotDemoteLastOwner = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: owner.id,
+    role: "manager",
+  });
+  assert.equal(ownerCannotDemoteLastOwner.status, 400);
+  const ownerRestoresSecondOwner = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: ownerTarget.id,
+    role: "owner",
+  });
+  assert.equal(ownerRestoresSecondOwner.status, 200);
+
+  const ownerRestrictsPages = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: target.id,
+    role: "technician",
+    allowedPages: ["overview", "jobs"],
+  });
+  assert.equal(ownerRestrictsPages.status, 200);
+  assert.equal(runSql(`
+    select allowed_pages::text from public.shop_memberships
+    where shop_id = '${shopId}' and user_id = '${target.id}';
+  `).trim(), "{overview,jobs}");
+  assert.equal(runSql(`
+    select action from public.audit_log
+    where shop_id = '${shopId}' and actor_id = '${owner.id}'
+      and entity_id = '${target.id}' and action = 'user_page_access_updated'
+    order by created_at desc limit 1;
+  `).trim(), "user_page_access_updated");
+
+  const ownerCannotGrantPageOutsideRole = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: target.id,
+    role: "technician",
+    allowedPages: ["overview", "invoices"],
+  });
+  assert.equal(ownerCannotGrantPageOutsideRole.status, 400);
+
+  const ownerRemovesAccess = await invokeFunction("set-company-user-access", ownerToken, {
+    shopId,
+    userId: target.id,
+    active: false,
+  });
+  assert.equal(ownerRemovesAccess.status, 200);
+  assert.match(ownerRemovesAccess.body.message, /account and its company history were retained/i);
+  assert.equal(runSql(`
+    select is_active::text from public.shop_memberships
+    where shop_id = '${shopId}' and user_id = '${target.id}';
+  `).trim(), "false");
+
+  const removedUserCannotEditRoles = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: target.id,
+    role: "manager",
+  });
+  assert.equal(removedUserCannotEditRoles.status, 400);
+
+  const ownerRestoresAccess = await invokeFunction("set-company-user-access", ownerToken, {
+    shopId,
+    userId: target.id,
+    active: true,
+  });
+  assert.equal(ownerRestoresAccess.status, 200);
+
   const ownerCanAssignOwner = await invokeFunction("update-company-user-role", ownerToken, {
     shopId,
     userId: target.id,
     role: "owner",
   });
   assert.equal(ownerCanAssignOwner.status, 200);
+  const ownerDemotesTargetToTechnician = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: target.id,
+    role: "technician",
+  });
+  assert.equal(ownerDemotesTargetToTechnician.status, 200);
+
+  const ownerCanDemoteSelfWithAnotherOwner = await invokeFunction("update-company-user-role", ownerToken, {
+    shopId,
+    userId: owner.id,
+    role: "manager",
+  });
+  assert.equal(ownerCanDemoteSelfWithAnotherOwner.status, 200);
+
+  const ownerTargetRestoresOwnerRole = await invokeFunction("update-company-user-role", signIn(ownerTarget), {
+    shopId,
+    userId: owner.id,
+    role: "owner",
+  });
+  assert.equal(ownerTargetRestoresOwnerRole.status, 200);
+
+  const ownerCanRemoveOwnAccessWithAnotherOwner = await invokeFunction("set-company-user-access", signIn(owner), {
+    shopId,
+    userId: owner.id,
+    active: false,
+  });
+  assert.equal(ownerCanRemoveOwnAccessWithAnotherOwner.status, 200);
+
+  const remainingOwnerCannotDemoteOrRemoveSelf = await invokeFunction("update-company-user-role", signIn(ownerTarget), {
+    shopId,
+    userId: ownerTarget.id,
+    role: "manager",
+  });
+  assert.equal(remainingOwnerCannotDemoteOrRemoveSelf.status, 400);
+  const remainingOwnerCannotRemoveLastAccess = await invokeFunction("set-company-user-access", signIn(ownerTarget), {
+    shopId,
+    userId: ownerTarget.id,
+    active: false,
+  });
+  assert.equal(remainingOwnerCannotRemoveLastAccess.status, 400);
 });

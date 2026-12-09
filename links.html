@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251f">
+    <meta name="description" content="Choose the Ndlovu Automotives public website or staff business app.">
+    <title>Website links — Ndlovu Automotives</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="website.css">
+    <style>
+      .links-main { max-width: 900px; margin: 70px auto; padding: 0 24px; }
+      .links-heading { margin-bottom: 30px; text-align: center; }
+      .links-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+      .link-card { padding: 26px; border: 1px solid var(--site-line); border-radius: 12px; background: var(--site-surface); }
+      .link-card h2 { margin: 0 0 10px; }
+      .link-card p { color: var(--site-muted); }
+      .link-card code { display: block; margin: 14px 0; overflow-wrap: anywhere; color: var(--site-text); }
+      @media (max-width: 600px) {
+        .links-main { margin: 42px auto; padding: 0 18px; }
+        .links-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Ndlovu Automotives public website">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>Ndlovu <strong>Automotives</strong></span>
+      </a>
+      <nav aria-label="Main navigation"></nav>
+    </header>
+    <main class="links-main">
+      <div class="links-heading">
+        <p class="eyebrow">NDLOVU AUTOMOTIVES</p>
+        <h1>Choose a website</h1>
+        <p>These links are separate. The business app requires a staff account.</p>
+      </div>
+      <div class="links-grid">
+        <section class="link-card">
+          <h2>Public website</h2>
+          <p>Services and public business information.</p>
+          <a class="button button-primary" id="public-site-link">Open public website</a>
+          <code id="public-site-url"></code>
+        </section>
+        <section class="link-card">
+          <h2>Business app</h2>
+          <p>Private staff workspace. Sign-in is required to access business records.</p>
+          <a class="button button-primary" id="business-app-link">Open business app</a>
+          <code id="business-app-url"></code>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"><a class="brand footer-brand" href="./"><span class="brand-mark" aria-hidden="true">N</span><span>Ndlovu <strong>Automotives</strong></span></a><a href="services.html">Services</a><a href="about.html">About</a><a href="contact.html">Contact</a></footer>
+    <script src="public-site-navigation.js"></script>
+    <script>
+      const baseUrl = new URL("./", window.location.href);
+      const isGitHubPages = window.location.hostname.endsWith(".github.io");
+      const publicUrl = new URL(isGitHubPages ? "./" : "website.html", baseUrl);
+      const businessUrl = new URL(isGitHubPages ? "app.html" : "index.html", baseUrl);
+      document.getElementById("public-site-link").href = publicUrl.href;
+      document.getElementById("public-site-url").textContent = publicUrl.href;
+      document.getElementById("business-app-link").href = businessUrl.href;
+      document.getElementById("business-app-url").textContent = businessUrl.href;
+    </script>
+  </body>
+</html>

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(40);
+select plan(43);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -11,16 +11,27 @@ insert into auth.users (
 ) values
   ('00000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'tech@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
   ('00000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'accounts@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
-  ('00000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'admin@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
+  ('00000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'admin@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'owner@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
+  ('00000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'inactive@test.invalid', '', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
 
 insert into public.shops (id, name) values
   ('10000000-0000-4000-8000-000000000001', 'Test Workshop One'),
   ('10000000-0000-4000-8000-000000000002', 'Test Workshop Two');
 
-insert into public.shop_memberships (shop_id, user_id, role) values
-  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'technician'),
-  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'accounts'),
-  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 'admin');
+insert into public.shop_memberships (shop_id, user_id, role, is_active) values
+  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'technician', true),
+  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'accounts', true),
+  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 'admin', true),
+  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', 'owner', true),
+  ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000005', 'technician', false);
+
+insert into public.payroll_records (
+  shop_id, employee_name, period_start, period_end, basic_salary, created_by
+) values (
+  '10000000-0000-4000-8000-000000000001', 'Test employee', '2026-01-01', '2026-01-31', 1000,
+  '00000000-0000-4000-8000-000000000004'
+);
 
 insert into public.customers (id, shop_id, full_name) values
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'Workshop One Customer'),
@@ -74,6 +85,26 @@ select is(
   1,
   'technicians can read customers in their own workshop'
 );
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000005', true);
+select ok(
+  not public.is_shop_member('10000000-0000-4000-8000-000000000001'),
+  'inactive memberships no longer authorize workspace access'
+);
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000004', true);
+select is(
+  (select count(*)::integer from public.payroll_records),
+  1,
+  'owners can read confidential payroll records'
+);
+select lives_ok(
+  $$insert into public.payroll_records (
+    shop_id, employee_name, period_start, period_end, basic_salary
+  ) values (
+    '10000000-0000-4000-8000-000000000001', 'Owner-added employee', '2026-02-01', '2026-02-28', 1200
+  )$$,
+  'owners can create payroll records'
+);
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
 select is(
   (select count(*)::integer from public.customers where shop_id = '10000000-0000-4000-8000-000000000002'),
   0,

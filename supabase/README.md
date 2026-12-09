@@ -10,13 +10,31 @@ The `create-company-user` Edge Function sends an invitation and assigns the
 selected company role. Owners and other authorized administrators can also
 add an existing Supabase account to their company without sending a duplicate
 invitation.
-Company owners, admins, managers, and supervisors can change members' roles
-from the Team page. Only owners and admins can assign owner, admin, or IT
-support roles. The `update-company-user-role` Edge Function enforces these
-permissions; owner roles cannot be removed from the Team page.
-IT support can edit non-owner member names and roles, including admin and IT
-support roles, but cannot change or create owner accounts. The IT Support page
-also manages the shared app theme, font, and published website content.
+Company owners, admins, managers, and supervisors can change eligible active
+members' roles from the Team page. Only the owner can assign or edit owner
+accounts, and an owner may change their own role or remove their own workspace
+access only when another active owner remains. The database prevents removing
+or demoting the last active owner. Owners, admins, and IT support can assign
+admin and IT support roles. The owner can restrict a member's visible pages
+within that member's role; page restrictions do not grant database permissions
+outside the role's existing row-level security policies. A changed work/login
+email is stored as pending. The target user must sign in and request the
+Supabase verification email; only confirmation changes the login email and
+company membership. The owner can remove and restore non-owner workspace
+access. This retains accounts and historical company records; inactive
+memberships no longer authorize access.
+If the page-access migration is not yet applied, the app falls back to the
+member's role permissions and hides per-user page controls until the database
+is updated.
+
+Owners, admins, and IT support can edit operational customers, vehicles, job
+cards, inventory catalog details, open purchase orders, and inspection records.
+Stock quantities remain ledger-controlled through inventory movements and
+purchase-order receiving. Invoice/payment and payroll permissions are
+unchanged; payroll remains restricted to owners and HR. IT support has access
+to all workspace pages, but restricted finance pages explain their existing
+role boundaries. The IT Support page manages shared app themes, fonts, and
+published website content.
 
 The public website reads only published marketing content from `site_content`.
 The app and migration use this same table name. If the hosted project reports
@@ -34,17 +52,29 @@ publishes those files with the website. Replace the sample content and add
 confirmed business contact details before advertising the site.
 
 Company account administration uses Supabase Auth invitations, role
-assignments, and password-reset emails. Passwords, password hashes, and
-authentication tokens are not readable through the app and must never be
-exposed to administrators or the public website.
+assignments, and password-reset emails. Creating, editing, changing roles or
+page access, and removing or restoring workspace access requires the acting
+user's current password. The owner can access every workspace page, including
+confidential HR & Payroll, Admin insights, and Website & IT. Payroll data
+remains restricted to owners and HR through database row-level security.
+Passwords, password hashes, and authentication tokens are not readable
+through the app and must never be exposed to administrators or the public
+website. Workspace controls do not disable the app's security policies.
 
 Staff can start a support chat from the app sidebar. Owners, admins, managers,
-and supervisors can review and reply to those chats from Admin insights, log
-one ticket per conversation, and update its status. The requester can see the
-linked ticket and status in the same chat. Apply
+supervisors, and IT support can review and reply to those chats from Admin
+insights, log one ticket per conversation, and update its status. The requester
+can see the linked ticket and status in the same chat. Apply
 `20261207050000_add_support_chat_tickets.sql` before using this feature; row
 level security limits conversations and tickets to their requester and
 authorized company administrators.
+
+Active company members can use the shared Team chat from the app sidebar.
+Messages are visible only to active members of that same company and cannot be
+edited or deleted through the app. Apply
+`20261208170000_add_team_chat.sql` before using the feature; the migration
+enables row-level security and adds the messages table to Supabase Realtime
+when that publication is available.
 
 The initial owner invitation was sent to the address provided by the company
 owner. Its one-time bootstrap function and temporary secret were removed after
@@ -92,10 +122,11 @@ supabase test db
 ```
 
 These tests cover tenant isolation, role-based invoice access, public content
-visibility, purchase-order receiving, persisted inspection results, job
-completion timestamps, pending EFT references, cash confirmation, PayFast
-checkout reservation, and payment overage rejection. They do not contact
-PayFast or exercise live merchant credentials.
+visibility, operational admin/IT edits, verified-email synchronization,
+purchase-order receiving/editing, persisted inspection results, job completion
+timestamps, pending EFT references, cash confirmation, PayFast checkout
+reservation, and payment overage rejection. They do not contact PayFast or
+exercise live merchant credentials.
 
 Run the local Edge Function role checks in separate terminals after starting
 Supabase locally and serving its functions:
@@ -114,6 +145,15 @@ The GitHub Actions workflow at `.github/workflows/deploy-pages.yml` publishes
 the app and public website as static files when changes are pushed to `main`.
 It intentionally packages only browser app files; Supabase migrations, local
 project metadata, and other repository files are not included.
+
+After deployment, the public website is
+[`https://afrisciconstruction-boop.github.io/Ndlovu-Automotives/`](https://afrisciconstruction-boop.github.io/Ndlovu-Automotives/)
+and the staff business app is
+[`https://afrisciconstruction-boop.github.io/Ndlovu-Automotives/app.html`](https://afrisciconstruction-boop.github.io/Ndlovu-Automotives/app.html).
+The [`links.html` page](https://afrisciconstruction-boop.github.io/Ndlovu-Automotives/links.html)
+shows both links. The Pages workflow must copy every browser script referenced
+by the HTML; Edge Functions such as `create-company-user` must be deployed
+separately to Supabase.
 
 1. Push this project to a GitHub repository on the `main` branch.
 2. In repository settings, enable Pages and select GitHub Actions as the
@@ -147,12 +187,16 @@ configured in GitHub Pages later.
    ```
 
 3. Apply all database migrations, including support chat, website media,
-   purchase orders, inspections, turnaround tracking, and checkout reservation.
-   Deploy the account and role management functions:
+purchase orders, inspections, turnaround tracking, checkout reservation,
+`20261208150000_admin_it_operational_edits.sql`,
+`20261208160000_add_member_page_access.sql`, and
+`20261208170000_add_team_chat.sql`. Deploy the account and role management
+functions:
 
    ```sh
    supabase functions deploy create-company-user --remote
    supabase functions deploy update-company-user-role --remote
+   supabase functions deploy set-company-user-access --remote
    ```
 
 4. Create the first shop and owner membership from a trusted server-side

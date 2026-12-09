@@ -35,6 +35,15 @@ function applyWebsiteSettings(settings) {
   document.documentElement.style.setProperty("--site-primary", palette.primary);
   document.documentElement.style.setProperty("--site-dark", palette.dark);
   document.documentElement.style.setProperty("--site-pale", palette.pale);
+  document.documentElement.style.setProperty("--site-background", palette.siteBackground);
+  document.documentElement.style.setProperty("--site-surface", palette.siteSurface);
+  document.documentElement.style.setProperty("--site-surface-alt", palette.siteSurfaceAlt);
+  document.documentElement.style.setProperty("--site-line", palette.line);
+  document.documentElement.style.setProperty("--site-text", palette.ink);
+  document.documentElement.style.setProperty("--site-muted", palette.muted);
+  document.documentElement.style.setProperty("--site-hero-start", palette.siteHeroStart);
+  document.documentElement.style.setProperty("--site-hero-mid", palette.siteHeroMid);
+  document.documentElement.style.setProperty("--site-hero-end", palette.siteHeroEnd);
   document.documentElement.style.setProperty("--font-body", fontStack);
   document.documentElement.style.setProperty("--font-heading", fontStack);
 }

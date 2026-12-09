@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyCurrentPassword } from "../_shared/verify-current-password.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -39,6 +40,7 @@ Deno.serve(async (request) => {
     const role = String(body.role || "").trim();
     const shopId = String(body.shopId || "").trim();
     const password = typeof body.password === "string" ? body.password : "";
+    const confirmationPassword = body.confirmationPassword;
     const allowedRoles = [
       "owner", "admin", "manager", "supervisor", "technician", "accounts", "it_support", "hr",
       "sales", "service_advisor", "front_desk", "receptionist", "parts_storekeeper",
@@ -61,8 +63,8 @@ Deno.serve(async (request) => {
     if (!creatorRoles.includes(callerMembership.role)) {
       throw new Error("You do not have permission to create users.");
     }
-    if (role === "owner" && !["owner", "admin"].includes(callerMembership.role)) {
-      throw new Error("Only an owner or admin can assign the owner role.");
+    if (role === "owner" && callerMembership.role !== "owner") {
+      throw new Error("Only an owner can assign the owner role.");
     }
     if (["admin", "it_support"].includes(role) &&
         !["owner", "admin", "it_support"].includes(callerMembership.role)) {
@@ -75,6 +77,7 @@ Deno.serve(async (request) => {
     if (password && password.length < 12) {
       throw new Error("The password must contain at least 12 characters.");
     }
+    await verifyCurrentPassword(supabaseUrl, anonKey, user.id, user.email, confirmationPassword);
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },

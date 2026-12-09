@@ -3,11 +3,14 @@ let isAdmin = false;
 let isITSupport = false;
 let currentShopId = null;
 let currentRole = null;
+let currentPageAccess = null;
 let currentUserId = null;
 let currentUserName = null;
 let currentPage = "overview";
 let jobFilter = "All jobs";
 let supportInbox = { conversations: [], tickets: [], loading: false, error: null };
+let teamChatChannel = null;
+let membershipPageAccessUnavailable = false;
 let siteSettingsUnavailable = false;
 let payrollUnavailable = false;
 let siteSettings = { ...window.NDLOVU_SITE_DEFAULTS };
@@ -33,14 +36,14 @@ const dbStatusValues = Object.fromEntries(Object.entries(dbStatusLabels).map(([k
 const emptyWorkspace = () => ({ jobs: [], customers: [], vehicles: [], inventory: [], invoices: [], payments: [], team: [], inspections: [], inspectionTemplates: [], purchaseOrders: [], payroll: [] });
 const canManageWebsite = () => isITSupport || ["owner", "admin"].includes(currentRole);
 const roleTools = {
-  owner: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin", "it-support"],
-  admin: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin", "it-support"],
+  owner: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
+  admin: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
+  it_support: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "hr", "admin", "it-support"],
   manager: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
   supervisor: ["overview", "jobs", "customers", "inventory", "invoices", "team", "inspections", "reports", "admin"],
   technician: ["overview", "jobs", "customers", "inspections"],
   accounts: ["overview", "jobs", "customers", "inventory", "invoices", "reports"],
   hr: ["overview", "team", "hr"],
-  it_support: ["overview", "team", "it-support"],
   sales: ["overview", "jobs", "customers", "invoices", "reports"],
   service_advisor: ["overview", "jobs", "customers", "invoices", "inspections"],
   front_desk: ["overview", "jobs", "customers", "invoices"],
@@ -54,7 +57,74 @@ const roleTools = {
   driver: ["overview", "jobs"],
   procurement: ["overview", "inventory", "invoices", "reports"],
 };
-const canAccessPage = (page) => Boolean(currentRole && (roleTools[currentRole] || []).includes(page));
+const pageAccessLabels = {
+  overview: "Overview",
+  jobs: "Job cards",
+  customers: "Customers",
+  inventory: "Inventory",
+  invoices: "Invoices",
+  team: "Team",
+  inspections: "Inspections",
+  reports: "Reports",
+  hr: "HR & Payroll",
+  admin: "Admin insights",
+  "it-support": "Website & IT",
+};
+const canAccessPage = (page) => Boolean(
+  currentRole &&
+  (roleTools[currentRole] || []).includes(page) &&
+  (currentRole === "owner" || !currentPageAccess || currentPageAccess.includes(page))
+);
+const storedPageKey = (userId, shopId) => `ndlovu-workspace-page:${shopId}:${userId}`;
+
+function isMissingAllowedPagesColumn(error) {
+  return error?.code === "42703" &&
+    /shop_memberships\.allowed_pages|column .*allowed_pages.*does not exist/i.test(error.message || "");
+}
+
+function noteMissingAllowedPagesColumn() {
+  membershipPageAccessUnavailable = true;
+  document.body.classList.add("page-access-unavailable");
+  console.warn("Member page restrictions are unavailable until the page-access migration is applied.");
+}
+
+async function loadTeamMemberships(shopId) {
+  let result = await supabaseClient.from("shop_memberships")
+    .select("user_id,display_name,work_email,pending_work_email,role,is_active,allowed_pages")
+    .eq("shop_id", shopId)
+    .order("display_name");
+  if (!isMissingAllowedPagesColumn(result.error)) return result;
+
+  noteMissingAllowedPagesColumn();
+  result = await supabaseClient.from("shop_memberships")
+    .select("user_id,display_name,work_email,pending_work_email,role,is_active")
+    .eq("shop_id", shopId)
+    .order("display_name");
+  if (result.error) return result;
+  return {
+    ...result,
+    data: (result.data || []).map((member) => ({ ...member, allowed_pages: null })),
+  };
+}
+
+function restoreWorkspacePage(userId, shopId) {
+  try {
+    const savedPage = localStorage.getItem(storedPageKey(userId, shopId));
+    currentPage = savedPage && canAccessPage(savedPage) ? savedPage : "overview";
+  } catch (error) {
+    console.error("Could not restore the last workspace page.", error);
+    currentPage = "overview";
+  }
+}
+
+function storeWorkspacePage() {
+  if (!currentUserId || !currentShopId) return;
+  try {
+    localStorage.setItem(storedPageKey(currentUserId, currentShopId), currentPage);
+  } catch (error) {
+    console.error("Could not save the current workspace page.", error);
+  }
+}
 
 async function loadWorkspaceData(role) {
   if (!supabaseClient || !currentShopId) throw new Error("Company database connection is not ready.");
@@ -76,14 +146,14 @@ async function loadWorkspaceData(role) {
     purchaseOrderItemsResult,
   ] = await Promise.all([
     supabaseClient.from("customers").select("id,full_name,email,phone,created_at").eq("shop_id", currentShopId).order("full_name"),
-    supabaseClient.from("vehicles").select("id,customer_id,make,model,model_year,registration").eq("shop_id", currentShopId).order("created_at"),
-    supabaseClient.from("job_cards").select("id,job_number,customer_id,vehicle_id,summary,status,priority,assigned_to,due_at,created_at,completed_at").eq("shop_id", currentShopId).order("created_at", { ascending: false }),
+    supabaseClient.from("vehicles").select("id,customer_id,make,model,model_year,registration,vin").eq("shop_id", currentShopId).order("created_at"),
+    supabaseClient.from("job_cards").select("id,job_number,customer_id,vehicle_id,summary,description,status,priority,assigned_to,due_at,created_at,completed_at").eq("shop_id", currentShopId).order("created_at", { ascending: false }),
     supabaseClient.from("inventory_items").select("id,sku,name,category,quantity_on_hand,reorder_level,unit_price").eq("shop_id", currentShopId).order("name"),
-    supabaseClient.from("shop_memberships").select("user_id,display_name,work_email,role").eq("shop_id", currentShopId).order("display_name"),
+    loadTeamMemberships(currentShopId),
     supabaseClient.from("inspection_templates").select("id,name,vehicle_type").eq("shop_id", currentShopId).order("name"),
     supabaseClient.from("inspection_template_items").select("id,template_id,label,sort_order").eq("shop_id", currentShopId).order("sort_order"),
     supabaseClient.from("inspection_runs").select("id,template_id,customer_id,vehicle_id,status,notes,created_at,completed_at,completed_by").eq("shop_id", currentShopId).order("created_at", { ascending: false }),
-    supabaseClient.from("inspection_results").select("inspection_run_id,result").eq("shop_id", currentShopId),
+    supabaseClient.from("inspection_results").select("id,inspection_run_id,template_item_id,result,notes").eq("shop_id", currentShopId),
     supabaseClient.from("purchase_orders").select("id,order_number,supplier_name,status,notes,created_at").eq("shop_id", currentShopId).order("created_at", { ascending: false }),
     supabaseClient.from("purchase_order_items").select("id,purchase_order_id,inventory_item_id,quantity_ordered,quantity_received,unit_cost").eq("shop_id", currentShopId),
   ]);
@@ -123,7 +193,7 @@ async function loadWorkspaceData(role) {
 
   let payrollRows = [];
   payrollUnavailable = false;
-  if (role === "hr") {
+  if (["owner", "hr"].includes(role)) {
     const payrollResult = await supabaseClient
       .from("payroll_records")
       .select("id,employee_name,period_start,period_end,basic_salary,allowances,deductions,net_salary,status,created_at")
@@ -155,7 +225,7 @@ async function loadWorkspaceData(role) {
   const resultsByInspection = new Map();
   for (const result of inspectionResultsResult.data || []) {
     const results = resultsByInspection.get(result.inspection_run_id) || [];
-    results.push(result.result);
+    results.push(result);
     resultsByInspection.set(result.inspection_run_id, results);
   }
   const inventoryById = new Map((inventoryResult.data || []).map((item) => [item.id, item]));
@@ -165,6 +235,7 @@ async function loadWorkspaceData(role) {
     const inventoryItem = inventoryById.get(item.inventory_item_id);
     items.push({
       id: item.id,
+      inventoryItemId: item.inventory_item_id,
       name: inventoryItem?.name || "Inventory item",
       sku: inventoryItem?.sku || "—",
       ordered: item.quantity_ordered,
@@ -200,7 +271,10 @@ async function loadWorkspaceData(role) {
       spent: spend,
     };
   });
-  data.vehicles = vehiclesResult.data || [];
+  data.vehicles = (vehiclesResult.data || []).map((vehicle) => ({
+    ...vehicle,
+    modelYear: vehicle.model_year,
+  }));
   data.jobs = (jobsResult.data || []).map((job) => {
     const customer = customersById.get(job.customer_id);
     const vehicle = vehiclesById.get(job.vehicle_id);
@@ -208,6 +282,11 @@ async function loadWorkspaceData(role) {
       id: `JC-${String(job.job_number).padStart(4, "0")}`,
       dbId: job.id,
       customerId: job.customer_id,
+      vehicleId: job.vehicle_id,
+      assignedTo: job.assigned_to,
+      summary: job.summary,
+      description: job.description || "",
+      dueAt: job.due_at ? new Date(job.due_at).toISOString().slice(0, 10) : "",
       customer: customer?.full_name || "Customer",
       vehicle: vehicle ? `${vehicle.make} ${vehicle.model}` : "—",
       plate: vehicle?.registration || "—",
@@ -230,7 +309,10 @@ async function loadWorkspaceData(role) {
     userId: member.user_id,
     name: member.display_name || member.work_email || "Company member",
     email: member.work_email || "",
+    pendingWorkEmail: member.pending_work_email || "",
     role: member.role,
+    isActive: member.is_active !== false,
+    allowedPages: Array.isArray(member.allowed_pages) ? member.allowed_pages : null,
     jobs: (jobsResult.data || []).filter((job) => job.assigned_to === member.user_id && !["completed", "cancelled"].includes(job.status)).length,
     hours: "—",
   }));
@@ -249,15 +331,20 @@ async function loadWorkspaceData(role) {
   }));
   data.inspections = (inspectionRunsResult.data || []).map((run) => ({
     id: run.id,
+    templateId: run.template_id,
     template: templatesById.get(run.template_id)?.name || "Inspection",
+    customerId: run.customer_id,
     customer: customersById.get(run.customer_id)?.full_name || "Customer",
+    vehicleId: run.vehicle_id,
     vehicle: vehiclesById.get(run.vehicle_id)
       ? `${vehiclesById.get(run.vehicle_id).make} ${vehiclesById.get(run.vehicle_id).model}`
       : "—",
+    notes: run.notes || "",
+    results: resultsByInspection.get(run.id) || [],
     date: new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium" }).format(new Date(run.created_at)),
     status: run.status === "in_progress" ? "In progress" : run.status === "completed" ? "Completed" : "Shared",
     resultCount: (resultsByInspection.get(run.id) || []).length,
-    attentionCount: (resultsByInspection.get(run.id) || []).filter((result) => result === "attention" || result === "fail").length,
+    attentionCount: (resultsByInspection.get(run.id) || []).filter((result) => result.result === "attention" || result.result === "fail").length,
   }));
   data.purchaseOrders = (purchaseOrdersResult.data || []).map((order) => ({
     id: order.id,
@@ -446,7 +533,7 @@ function turnaroundMetrics() {
 }
 
 function canCompleteJobs() {
-  return ["owner", "admin", "manager", "supervisor", "technician"].includes(currentRole);
+  return ["owner", "admin", "it_support", "manager", "supervisor", "technician"].includes(currentRole);
 }
 
 function canManagePurchaseOrders() {
@@ -457,17 +544,27 @@ function canCreateInspections() {
   return ["owner", "admin", "manager", "supervisor", "technician"].includes(currentRole);
 }
 
+function canEditWorkspaceData() {
+  return ["owner", "admin", "it_support"].includes(currentRole);
+}
+
 function jobTable(jobs, showAction = false) {
   if (!jobs.length) return `<div class="table-empty">Nothing here yet. Add a job card to get started.</div>`;
-  return `<div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Customer / vehicle</th><th>Service</th><th>Technician</th><th>Status</th>${showAction ? "<th>Due / action</th>" : ""}</tr></thead><tbody>${jobs.map((job) => `<tr><td class="job-id">${escapeHTML(job.id)}</td><td><span class="customer-cell">${escapeHTML(job.customer)}</span><br><span class="vehicle-cell">${escapeHTML(job.vehicle)} <span class="vehicle-tag">${escapeHTML(job.plate)}</span></span></td><td>${escapeHTML(job.service)}${job.priority === "High" ? '<br><span class="priority high">↑ High priority</span>' : ""}</td><td>${escapeHTML(job.tech)}</td><td>${statusBadge(job.status)}</td>${showAction ? `<td>${job.status === "Ready for pickup" && canCompleteJobs() ? `<button class="button button-small" data-complete-job="${escapeHTML(job.dbId)}">Mark completed</button>` : escapeHTML(job.due)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Customer / vehicle</th><th>Service</th><th>Technician</th><th>Status</th>${showAction ? "<th>Due / action</th>" : ""}</tr></thead><tbody>${jobs.map((job) => `<tr><td class="job-id">${escapeHTML(job.id)}</td><td><span class="customer-cell">${escapeHTML(job.customer)}</span><br><span class="vehicle-cell">${escapeHTML(job.vehicle)} <span class="vehicle-tag">${escapeHTML(job.plate)}</span></span></td><td>${escapeHTML(job.service)}${job.priority === "High" ? '<br><span class="priority high">↑ High priority</span>' : ""}</td><td>${escapeHTML(job.tech)}</td><td>${statusBadge(job.status)}</td>${showAction ? `<td>${job.status === "Ready for pickup" && canCompleteJobs() ? `<button class="button button-small" data-complete-job="${escapeHTML(job.dbId)}">Mark completed</button>` : escapeHTML(job.due)}${canEditWorkspaceData() ? ` <button class="button button-small" data-edit-record="job" data-record-id="${escapeHTML(job.dbId)}">Edit</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function customerTable(customers) {
-  return `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Vehicle(s)</th><th>Visits</th><th>Total spend</th><th>Contact</th></tr></thead><tbody>${customers.map((person) => `<tr><td><div class="customer-summary"><span class="customer-avatar">${initials(escapeHTML(person.name))}</span><span class="customer-detail"><strong>${escapeHTML(person.name)}</strong><span>${escapeHTML(person.email)}</span></span></div></td><td>${escapeHTML(person.vehicles)}</td><td>${person.visits}</td><td class="invoice-amount">${money(person.spent)}</td><td>${escapeHTML(person.phone)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Vehicle(s)</th><th>Visits</th><th>Total spend</th><th>Contact</th>${canEditWorkspaceData() ? "<th>Action</th>" : ""}</tr></thead><tbody>${customers.map((person) => `<tr><td><div class="customer-summary"><span class="customer-avatar">${initials(escapeHTML(person.name))}</span><span class="customer-detail"><strong>${escapeHTML(person.name)}</strong><span>${escapeHTML(person.email)}</span></span></div></td><td>${escapeHTML(person.vehicles)}</td><td>${person.visits}</td><td class="invoice-amount">${money(person.spent)}</td><td>${escapeHTML(person.phone)}</td>${canEditWorkspaceData() ? `<td><button class="button button-small" data-edit-record="customer" data-record-id="${escapeHTML(person.id)}">Edit</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function vehicleTable(vehicles) {
+  if (!vehicles.length) return '<div class="table-empty">No vehicles have been registered yet.</div>';
+  const customers = new Map(data.customers.map((customer) => [customer.id, customer.name]));
+  return `<div class="table-wrap"><table><thead><tr><th>Vehicle</th><th>Owner</th><th>Registration</th><th>VIN</th>${canEditWorkspaceData() ? "<th>Action</th>" : ""}</tr></thead><tbody>${vehicles.map((vehicle) => `<tr><td class="customer-cell">${escapeHTML(`${vehicle.make} ${vehicle.model}${vehicle.modelYear ? ` (${vehicle.modelYear})` : ""}`)}</td><td>${escapeHTML(customers.get(vehicle.customer_id) || "Customer")}</td><td>${escapeHTML(vehicle.registration || "—")}</td><td>${escapeHTML(vehicle.vin || "—")}</td>${canEditWorkspaceData() ? `<td><button class="button button-small" data-edit-record="vehicle" data-record-id="${escapeHTML(vehicle.id)}">Edit</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function inventoryTable(items) {
-  return `<div class="table-wrap"><table><thead><tr><th>Part / item</th><th>SKU / barcode</th><th>Category</th><th>In stock</th><th>Unit price</th><th>Stock status</th></tr></thead><tbody>${items.map((item) => `<tr><td class="customer-cell">${escapeHTML(item.name)}</td><td class="job-id">${escapeHTML(item.sku)}</td><td>${escapeHTML(item.category)}</td><td>${item.stock} units</td><td class="invoice-amount">${money(item.price)}</td><td>${item.stock <= item.minimum ? '<span class="status status-low-stock">Low stock</span>' : '<span class="status">In stock</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Part / item</th><th>SKU / barcode</th><th>Category</th><th>In stock</th><th>Unit price</th><th>Stock status</th>${canEditWorkspaceData() ? "<th>Action</th>" : ""}</tr></thead><tbody>${items.map((item) => `<tr><td class="customer-cell">${escapeHTML(item.name)}</td><td class="job-id">${escapeHTML(item.sku)}</td><td>${escapeHTML(item.category)}</td><td>${item.stock} units</td><td class="invoice-amount">${money(item.price)}</td><td>${item.stock <= item.minimum ? '<span class="status status-low-stock">Low stock</span>' : '<span class="status">In stock</span>'}</td>${canEditWorkspaceData() ? `<td><button class="button button-small" data-edit-record="inventory" data-record-id="${escapeHTML(item.id)}">Edit</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function purchaseOrderTable(orders) {
@@ -476,7 +573,7 @@ function purchaseOrderTable(orders) {
   return `<div class="table-wrap"><table><thead><tr><th>Purchase order</th><th>Supplier</th><th>Items and receiving</th><th>Status</th><th>Action</th></tr></thead><tbody>${orders.map((order) => {
       const itemText = order.items.map((item) => `${escapeHTML(item.name)} (${item.received}/${item.ordered})`).join("<br>");
     const remaining = order.items.some((item) => item.received < item.ordered);
-      return `<tr><td class="job-id">${escapeHTML(order.number)}</td><td class="customer-cell">${escapeHTML(order.supplier)}</td><td>${itemText || "—"}</td><td>${statusBadge(statusLabels[order.status] || order.status)}</td><td>${remaining && order.status !== "cancelled" && canManagePurchaseOrders() ? `<button class="button button-small" data-receive-order="${escapeHTML(order.id)}">Receive remaining</button>` : "—"}</td></tr>`;
+      return `<tr><td class="job-id">${escapeHTML(order.number)}</td><td class="customer-cell">${escapeHTML(order.supplier)}</td><td>${itemText || "—"}</td><td>${statusBadge(statusLabels[order.status] || order.status)}</td><td>${remaining && order.status !== "cancelled" && canManagePurchaseOrders() ? `<button class="button button-small" data-receive-order="${escapeHTML(order.id)}">Receive remaining</button>` : ""}${canEditWorkspaceData() && !["received", "cancelled"].includes(order.status) ? ` <button class="button button-small" data-edit-record="purchase-order" data-record-id="${escapeHTML(order.id)}">Edit</button>` : ""}</td></tr>`;
   }).join("")}</tbody></table></div>`;
 }
 
@@ -495,7 +592,7 @@ function overviewPage() {
   return `${pageHeader("Workshop overview", "Live records for your company workspace.", "New job card")}
     <section class="stats-grid">
       ${statCard("Active job cards", activeJobs, "Live records", "Excludes ready, completed, and cancelled", "▤")}
-      ${statCard("Confirmed payments", money(paidTotal), "Hosted records", "Confirmed invoice payments", "↗")}
+      ${statCard(currentRole === "it_support" ? "Finance records" : "Confirmed payments", currentRole === "it_support" ? "Restricted" : money(paidTotal), currentRole === "it_support" ? "Existing permissions" : "Hosted records", currentRole === "it_support" ? "Invoice and payroll access is unchanged" : "Confirmed invoice payments", "↗")}
       ${statCard("Awaiting parts", data.jobs.filter((job) => job.status === "Awaiting parts").length, "Needs attention", "From live job cards", "◷")}
       ${statCard("Jobs due today", todayJobs.length, "Live schedule", "From company job cards", "☑")}
     </section>
@@ -523,9 +620,13 @@ function jobsPage() {
 }
 
 function customersPage() {
+  const paidInvoiceValue = currentRole === "it_support"
+    ? "Restricted"
+    : money(data.invoices.reduce((sum, invoice) => sum + (invoice.amountPaid || 0), 0));
   return `${pageHeader("Customers", "Your customer relationships, all in one place.", "Add customer")}
-    <section class="stats-grid">${statCard("Total customers", data.customers.length.toLocaleString(), "Company records", "Live from the hosted workspace", "♙")}${statCard("Vehicles", data.vehicles.length, "Registered", "Linked to company customers", "↻")}${statCard("Paid invoice value", money(data.invoices.reduce((sum, invoice) => sum + (invoice.amountPaid || 0), 0)), "Recorded", "From saved invoice payments", "↗")}${statCard("Customer directory", "Live", "Company-scoped", "Visible to authorized staff", "☆")}</section>
-    <section class="panel table-panel"><div class="table-toolbar"><div class="toolbar-left"><h2 class="panel-title">Customer directory</h2></div><div class="toolbar-right"><label class="search-box"><input type="search" id="customer-search" placeholder="Search customers..." aria-label="Search customers"></label></div></div><div id="customers-table">${customerTable(data.customers)}</div></section>`;
+    <section class="stats-grid">${statCard("Total customers", data.customers.length.toLocaleString(), "Company records", "Live from the hosted workspace", "♙")}${statCard("Vehicles", data.vehicles.length, "Registered", "Linked to company customers", "↻")}${statCard("Paid invoice value", paidInvoiceValue, currentRole === "it_support" ? "Existing permissions" : "Recorded", currentRole === "it_support" ? "Finance permissions are unchanged" : "From saved invoice payments", "↗")}${statCard("Customer directory", "Live", "Company-scoped", "Visible to authorized staff", "☆")}</section>
+    <section class="panel table-panel"><div class="table-toolbar"><div class="toolbar-left"><h2 class="panel-title">Customer directory</h2></div><div class="toolbar-right"><label class="search-box"><input type="search" id="customer-search" placeholder="Search customers..." aria-label="Search customers"></label></div></div><div id="customers-table">${customerTable(data.customers)}</div></section>
+    <section class="panel table-panel"><div class="panel-header"><div><h2 class="panel-title">Registered vehicles</h2><p class="panel-caption">Vehicles linked to company customers</p></div></div>${vehicleTable(data.vehicles)}</section>`;
 }
 
 function inventoryPage() {
@@ -537,6 +638,10 @@ function inventoryPage() {
 }
 
 function invoicesPage() {
+  if (currentRole === "it_support") {
+    return `${pageHeader("Invoices", "Invoice access remains governed by the existing finance roles.", "Restricted", "no-action")}
+      <section class="panel"><div class="table-empty">IT support has access to the page, but invoice and payment permissions are unchanged. Use an owner, admin, manager, supervisor, or accounts account for financial records.</div></section>`;
+  }
   const unpaid = data.invoices.filter((invoice) => ["Unpaid", "Partially paid", "Overdue"].includes(invoice.status));
   const paidTotal = data.invoices.reduce((sum, invoice) => sum + (invoice.amountPaid || 0), 0);
   return `${pageHeader("Invoices", "Send invoices, track payments, and keep cash flowing.", "Create invoice")}
@@ -549,7 +654,9 @@ function invoicesPage() {
 function teamPage() {
   const canInvite = ["owner", "admin", "manager", "supervisor", "it_support", "hr"].includes(currentRole);
   const canAssignElevatedRoles = ["owner", "admin", "it_support"].includes(currentRole);
-  const canAssignOwnerRole = ["owner", "admin"].includes(currentRole);
+  const canAssignOwnerRole = currentRole === "owner";
+  const canEditOwnerAccounts = currentRole === "owner";
+  const canManageAccess = currentRole === "owner";
   const roles = [
     ["sales", "Sales"],
     ["service_advisor", "Service Advisor"],
@@ -573,7 +680,20 @@ function teamPage() {
   ];
   return `${pageHeader("Your team", "Assignments, productivity, and company accounts.", canInvite ? "Create user" : "Contact an administrator", canInvite ? "new-team" : "no-action")}
     <section class="stats-grid">${statCard("Company members", data.team.length, "Hosted accounts", "From company memberships", "♧")}${statCard("Assigned active jobs", data.team.reduce((sum, member) => sum + member.jobs, 0), "Across members", "From live job cards", "◷")}${statCard("Roles in use", new Set(data.team.map((member) => member.role)).size, "Company-scoped", "Assigned by administrators", "✓")}${statCard("User creation", ["owner", "admin", "manager", "supervisor", "it_support"].includes(currentRole) ? "Available" : "Restricted", ["owner", "admin", "it_support"].includes(currentRole) ? "Create passwords or send invitations" : "Send invitations", "Email account setup", "↗")}</section>
-    <div class="secondary-heading"><h2>Company members</h2><span>Manage accounts and assignments</span></div><section class="team-grid">${data.team.length ? data.team.map((member) => `<article class="team-card"><div class="team-card-top"><span class="customer-avatar">${initials(member.name)}</span><div><h3>${escapeHTML(member.name)}</h3><span class="team-role">${escapeHTML(member.email)}</span><span class="team-role">${escapeHTML(member.role)}</span></div></div><div class="team-stats"><span>Active jobs<br><strong>${member.jobs}</strong></span><span>Hours today<br><strong>${escapeHTML(member.hours)}</strong></span><span>Account<br><strong>Member</strong></span></div>${canInvite && member.userId !== currentUserId && member.role !== "owner" && (canAssignElevatedRoles || !["admin", "it_support"].includes(member.role)) ? `<form class="role-assignment" data-user-id="${escapeHTML(member.userId)}"><label for="name-${escapeHTML(member.userId)}">Member name</label><input id="name-${escapeHTML(member.userId)}" name="fullName" value="${escapeHTML(member.name)}" required><label for="role-${escapeHTML(member.userId)}">Company role</label><div><select id="role-${escapeHTML(member.userId)}" name="role" aria-label="Role for ${escapeHTML(member.name)}">${roles.map(([role, label]) => `<option value="${role}" ${role === member.role ? "selected" : ""}>${label}</option>`).join("")}</select><button class="button button-small" type="submit">Save changes</button></div></form>` : ""}</article>`).join("") : '<div class="table-empty">No company memberships are visible to this account.</div>'}</section>
+    <div class="secondary-heading"><h2>Company members</h2><span>${membershipPageAccessUnavailable ? "Page restrictions require a database update" : "Manage accounts and assignments"}</span></div><section class="team-grid">${data.team.length ? data.team.map((member) => {
+      const anotherActiveOwner = member.role === "owner" &&
+        data.team.some((candidate) => candidate.userId !== member.userId && candidate.role === "owner" && candidate.isActive);
+      const canEditMember = canInvite && member.isActive &&
+        (member.role !== "owner" || canEditOwnerAccounts) &&
+        (member.userId !== currentUserId || currentRole === "owner") &&
+        (canAssignElevatedRoles || !["admin", "it_support"].includes(member.role));
+      const memberRoles = member.role === "owner" && !canAssignOwnerRole
+        ? [...roles, ["owner", "Owner"]]
+        : roles;
+      const pageOptions = roleTools[member.role] || [];
+      const selectedPages = member.allowedPages || pageOptions;
+      return `<article class="team-card"><div class="team-card-top"><span class="customer-avatar">${initials(member.name)}</span><div><h3>${escapeHTML(member.name)}</h3><span class="team-role">${escapeHTML(member.email)}</span><span class="team-role">${escapeHTML(member.role)}</span></div></div><div class="team-stats"><span>Active jobs<br><strong>${member.jobs}</strong></span><span>Hours today<br><strong>${escapeHTML(member.hours)}</strong></span><span>Workspace access<br><strong>${member.isActive ? "Active" : "Removed"}</strong></span></div>${canEditMember ? `<form class="role-assignment" data-user-id="${escapeHTML(member.userId)}"><label for="name-${escapeHTML(member.userId)}">Member name</label><input id="name-${escapeHTML(member.userId)}" name="fullName" value="${escapeHTML(member.name)}" required><label for="email-${escapeHTML(member.userId)}">Work email</label><input id="email-${escapeHTML(member.userId)}" name="workEmail" type="email" maxlength="254" value="${escapeHTML(member.pendingWorkEmail || member.email)}" required><label for="role-${escapeHTML(member.userId)}">Company role</label><div><select id="role-${escapeHTML(member.userId)}" name="role" aria-label="Role for ${escapeHTML(member.name)}" ${member.role === "owner" && !anotherActiveOwner ? "disabled" : ""}>${memberRoles.map(([role, label]) => `<option value="${role}" ${role === member.role ? "selected" : ""}>${label}</option>`).join("")}</select><button class="button button-small" type="submit">Save changes</button></div><label for="password-${escapeHTML(member.userId)}">Your current password</label><input id="password-${escapeHTML(member.userId)}" name="confirmationPassword" type="password" autocomplete="off" required><p class="form-help">Login email changes stay pending until the user signs in and requests a verification email.</p></form>` : ""}${canManageAccess && member.isActive && member.role !== "owner" ? `<form class="page-access-form" data-user-id="${escapeHTML(member.userId)}" data-role="${escapeHTML(member.role)}"><fieldset><legend>Workspace page access</legend>${pageOptions.map((page) => `<label><input type="checkbox" name="allowedPages" value="${escapeHTML(page)}" ${selectedPages.includes(page) ? "checked" : ""} ${page === "overview" ? "disabled" : ""}>${escapeHTML(pageAccessLabels[page])}${page === "overview" ? " (required)" : ""}</label>`).join("")}</fieldset><label for="access-password-${escapeHTML(member.userId)}">Your current password</label><input id="access-password-${escapeHTML(member.userId)}" name="confirmationPassword" type="password" autocomplete="off" required><button class="button button-small" type="submit">Save page access</button></form>` : ""}${canManageAccess && (member.role !== "owner" || (member.userId === currentUserId && anotherActiveOwner)) ? `<button class="button button-small" type="button" data-member-access="${escapeHTML(member.userId)}" data-user-id="${escapeHTML(member.userId)}" data-active="${member.isActive}">${member.isActive ? "Remove workspace access" : "Restore workspace access"}</button>` : ""}</article>`;
+    }).join("") : '<div class="table-empty">No company memberships are visible to this account.</div>'}</section>
     <div class="secondary-heading"><h2>Active jobs</h2><span>Company workload</span></div><section class="panel">${jobTable(data.jobs.filter((job) => !["Completed", "Cancelled"].includes(job.status)))}</section>`;
 }
 
@@ -582,10 +702,11 @@ function inspectionsPage() {
   return `${pageHeader("Digital inspections", "Record checklist results against a customer and vehicle.", canCreateInspections() ? "New inspection" : "Contact an administrator", canCreateInspections() ? "new-inspections" : "no-action")}
     <div class="secondary-heading"><h2>Inspection templates</h2><span>Saved for this workshop</span></div><section class="inspection-grid">${templateCards || '<div class="table-empty">No inspection templates are available.</div>'}</section>
     <div class="secondary-heading"><h2>Recent inspections</h2><span>${data.inspections.length} saved records</span></div>
-    <section class="panel table-panel">${data.inspections.length ? `<div class="table-wrap"><table><thead><tr><th>Inspection</th><th>Customer</th><th>Vehicle</th><th>Date</th><th>Results</th><th>Status</th></tr></thead><tbody>${data.inspections.map((inspection) => `<tr><td class="customer-cell">${escapeHTML(inspection.template)}</td><td>${escapeHTML(inspection.customer)}</td><td>${escapeHTML(inspection.vehicle)}</td><td>${escapeHTML(inspection.date)}</td><td>${inspection.attentionCount} attention · ${inspection.resultCount} checked</td><td>${statusBadge(inspection.status)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="table-empty">No inspections have been saved yet.</div>'}</section>`;
+    <section class="panel table-panel">${data.inspections.length ? `<div class="table-wrap"><table><thead><tr><th>Inspection</th><th>Customer</th><th>Vehicle</th><th>Date</th><th>Results</th><th>Status</th>${canEditWorkspaceData() ? "<th>Action</th>" : ""}</tr></thead><tbody>${data.inspections.map((inspection) => `<tr><td class="customer-cell">${escapeHTML(inspection.template)}</td><td>${escapeHTML(inspection.customer)}</td><td>${escapeHTML(inspection.vehicle)}</td><td>${escapeHTML(inspection.date)}</td><td>${inspection.attentionCount} attention · ${inspection.resultCount} checked</td><td>${statusBadge(inspection.status)}</td>${canEditWorkspaceData() ? `<td><button class="button button-small" data-edit-record="inspection" data-record-id="${escapeHTML(inspection.id)}">Edit</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : '<div class="table-empty">No inspections have been saved yet.</div>'}</section>`;
 }
 
 function reportsPage() {
+  const financeRestricted = currentRole === "it_support";
   const paidTotal = data.invoices.reduce((sum, invoice) => sum + (invoice.amountPaid || 0), 0);
   const outstanding = data.invoices.reduce((sum, invoice) =>
     sum + (["Unpaid", "Partially paid", "Overdue"].includes(invoice.status) ? invoice.balance || 0 : 0), 0);
@@ -597,11 +718,11 @@ function reportsPage() {
   const maxServiceCount = Math.max(1, ...services.map(([, count]) => count));
   const turnaround = turnaroundMetrics();
   return `${pageHeader("Reports", "Current summary of records in your company workspace.", "Download report", "download-report")}
-    <section class="report-highlight"><span class="stat-icon">↗</span><div><span>Confirmed payment records</span><strong>${money(paidTotal)}</strong></div></section>
+    <section class="report-highlight"><span class="stat-icon">↗</span><div><span>${financeRestricted ? "Finance records" : "Confirmed payment records"}</span><strong>${financeRestricted ? "Restricted" : money(paidTotal)}</strong></div></section>
     <section class="stats-grid" style="margin-top:16px">
       ${statCard("Customers", data.customers.length, "Live records", "Company customer directory", "♙")}
       ${statCard("Job cards", data.jobs.length, "Live records", "Across all statuses", "▤")}
-      ${statCard("Outstanding balance", money(outstanding), "Issued invoices", "Based on payment records", "◷")}
+      ${statCard("Outstanding balance", financeRestricted ? "Restricted" : money(outstanding), financeRestricted ? "Existing permissions" : "Issued invoices", financeRestricted ? "Finance permissions are unchanged" : "Based on payment records", "◷")}
       ${statCard("Inventory value", money(data.inventory.reduce((sum, item) => sum + item.stock * item.price, 0)), "Current stock", "Quantity × unit price", "▦")}
       ${statCard("Average turnaround", turnaround.average, `${turnaround.completed.length} timed jobs`, "Creation to first completion timestamp", "↗")}
     </section>
@@ -626,12 +747,13 @@ function adminPage() {
   const lowStock = data.inventory.filter((item) => item.stock <= item.minimum);
   const jobStatuses = ["In progress", "Awaiting parts", "Ready for pickup", "Completed", "Cancelled"];
   const invoiceStatuses = ["Draft", "Unpaid", "Partially paid", "Paid", "Overdue", "Void"];
+  const financeRestricted = currentRole === "it_support";
   return `${pageHeader("Admin insights", "A live summary of the workshop records in this browser.", "Export all data", "export")}
     <section class="stats-grid">
       ${statCard("Active job cards", activeJobs.length, "Across all jobs", "Excludes ready, completed, and cancelled", "▤")}
       ${statCard("Customers", data.customers.length, "Customer records", "From the Customers tab", "♙")}
-      ${statCard("Invoices issued", money(invoiceTotal), `${data.invoices.length} records`, "Total of invoices in this browser", "▧")}
-      ${statCard("Outstanding invoices", money(outstanding), "Not marked paid", "From the Invoices tab", "◷")}
+      ${statCard("Invoices issued", financeRestricted ? "Restricted" : money(invoiceTotal), financeRestricted ? "Existing permissions" : `${data.invoices.length} records`, financeRestricted ? "Invoice permissions are unchanged" : "Total of invoices in this browser", "▧")}
+      ${statCard("Outstanding invoices", financeRestricted ? "Restricted" : money(outstanding), financeRestricted ? "Existing permissions" : "Not marked paid", financeRestricted ? "Finance permissions are unchanged" : "From the Invoices tab", "◷")}
       ${statCard("Inventory value", money(inventoryValue), `${data.inventory.length} items`, "Quantity × unit price", "▦")}
       ${statCard("Team members", data.team.length, "Team records", "From the Team tab", "♧")}
       ${statCard("Inspections", data.inspections.length, "Saved inspections", "From the Inspections tab", "☷")}
@@ -642,14 +764,14 @@ function adminPage() {
         <div class="panel-header"><div><h2 class="panel-title">Job status summary</h2><p class="panel-caption">${data.jobs.length} job cards across every status</p></div><button class="text-link" data-page="jobs">Open job cards&nbsp; →</button></div>
         <div class="inventory-list">${jobStatuses.map((status) => `<div class="inventory-item"><span class="part-copy"><strong>${escapeHTML(status)}</strong></span><span class="stock-level"><strong>${data.jobs.filter((job) => job.status === status).length}</strong><span>job cards</span></span></div>`).join("")}</div>
       </article>
-      <article class="panel">
+      ${financeRestricted ? '<article class="panel"><div class="panel-header"><div><h2 class="panel-title">Invoice status summary</h2><p class="panel-caption">Finance permissions are unchanged.</p></div><button class="text-link" data-page="invoices">Open invoices&nbsp; →</button></div><div class="table-empty">Invoice and payment records are restricted to existing finance roles.</div></article>' : `<article class="panel">
         <div class="panel-header"><div><h2 class="panel-title">Invoice status summary</h2><p class="panel-caption">All invoice records</p></div><button class="text-link" data-page="invoices">Open invoices&nbsp; →</button></div>
         <div class="inventory-list">${invoiceStatuses.map((status) => {
           const invoices = data.invoices.filter((invoice) => invoice.status === status);
           const total = invoices.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
           return `<div class="inventory-item"><span class="part-copy"><strong>${escapeHTML(status)}</strong></span><span class="stock-level"><strong>${invoices.length}</strong><span>${money(total)}</span></span></div>`;
         }).join("")}</div>
-      </article>
+      </article>`}
     </section>
     <section class="panel table-panel">
       <div class="panel-header"><div><h2 class="panel-title">Low-stock watchlist</h2><p class="panel-caption">Inventory items at or below their reorder minimum</p></div><button class="text-link" data-page="inventory">Open inventory&nbsp; →</button></div>
@@ -811,6 +933,111 @@ async function showSupportConversation(conversation, adminView) {
   if (!dialog.open) dialog.showModal();
 }
 
+function renderTeamChatMessages(messages) {
+  const messageList = dialogContent.querySelector("#team-chat-messages");
+  if (!messageList) return;
+  messageList.innerHTML = messages.map((message) => {
+    const isOwnMessage = message.sender_user_id === currentUserId;
+    const sender = isOwnMessage
+      ? "You"
+      : data.team.find((member) => member.userId === message.sender_user_id)?.name || "Team member";
+    return `<article class="support-message ${isOwnMessage ? "support-message-own" : ""}">
+      <div class="support-message-meta"><strong>${escapeHTML(sender)}</strong><time>${escapeHTML(new Date(message.created_at).toLocaleString())}</time></div>
+      <p>${escapeHTML(message.body)}</p>
+    </article>`;
+  }).join("") || '<p class="support-chat-empty">No team messages yet. Start the conversation.</p>';
+  messageList.scrollTop = messageList.scrollHeight;
+}
+
+async function refreshTeamChatMessages(shopId) {
+  if (shopId !== currentShopId || !dialogContent.querySelector(".team-chat-dialog")) return;
+  const { data: messages, error } = await supabaseClient.from("team_messages")
+    .select("id,sender_user_id,body,created_at")
+    .eq("shop_id", shopId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) {
+    console.error("Could not refresh team chat messages.", error);
+    toast(error.message || "Could not refresh team chat.");
+    return;
+  }
+  renderTeamChatMessages((messages || []).reverse());
+}
+
+async function openTeamChat() {
+  if (!supabaseClient || !currentShopId || !currentUserId) {
+    toast("Sign in to a company workspace to use team chat.");
+    return;
+  }
+  try {
+    const shopId = currentShopId;
+    const { data: messages, error } = await supabaseClient.from("team_messages")
+      .select("id,sender_user_id,body,created_at")
+      .eq("shop_id", shopId)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+
+    dialogContent.innerHTML = `<section class="support-chat-dialog team-chat-dialog">
+      <header class="dialog-header"><div><h2>Team chat</h2><p class="support-chat-caption">Messages are visible to active members of this workspace.</p></div><button class="dialog-close" type="button" aria-label="Close dialog">×</button></header>
+      <div class="support-chat-messages" id="team-chat-messages"></div>
+      <form class="support-chat-form" id="team-chat-form">
+        <label for="team-chat-input">Message</label>
+        <textarea id="team-chat-input" name="message" maxlength="4000" required placeholder="Message your team..."></textarea>
+        <div class="support-chat-actions"><button class="button button-primary" type="submit">Send message</button></div>
+      </form>
+    </section>`;
+    renderTeamChatMessages((messages || []).reverse());
+    dialogContent.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+    dialogContent.querySelector("#team-chat-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const input = form.querySelector("textarea");
+      const sendButton = form.querySelector("[type='submit']");
+      const body = input.value.trim();
+      if (!body) return;
+      sendButton.disabled = true;
+      try {
+        const { error: sendError } = await supabaseClient.from("team_messages").insert({
+          shop_id: shopId,
+          sender_user_id: currentUserId,
+          body,
+        });
+        if (sendError) throw sendError;
+        input.value = "";
+        await refreshTeamChatMessages(shopId);
+      } catch (sendError) {
+        console.error("Could not send team chat message.", sendError);
+        toast(sendError.message || "Could not send team chat message.");
+      } finally {
+        if (sendButton.isConnected) sendButton.disabled = false;
+      }
+    });
+
+    if (teamChatChannel) await supabaseClient.removeChannel(teamChatChannel);
+    teamChatChannel = supabaseClient.channel(`team-chat-${shopId}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "team_messages",
+        filter: `shop_id=eq.${shopId}`,
+      }, () => refreshTeamChatMessages(shopId))
+      .subscribe();
+    void refreshTeamChatMessages(shopId);
+    dialog.addEventListener("close", () => {
+      if (teamChatChannel) {
+        const channel = teamChatChannel;
+        teamChatChannel = null;
+        void supabaseClient.removeChannel(channel);
+      }
+    }, { once: true });
+    if (!dialog.open) dialog.showModal();
+  } catch (error) {
+    console.error("Could not open team chat.", error);
+    toast(error.message || "Could not open team chat.");
+  }
+}
+
 function openSupportTicketForm(conversation, messages) {
   const transcript = messages.map((message) => {
     const sender = message.sender_user_id === currentUserId
@@ -895,10 +1122,10 @@ function itSupportPage() {
       ${statCard("Active role", escapeHTML(currentRole || "Member"), "Company account", "Authenticated workspace access", "⌘")}
     </section>
     <section class="panel site-theme-panel">
-      <div class="panel-header"><div><h2 class="panel-title">App theme and font</h2><p class="panel-caption">Choose the shared appearance for the staff app and public site.</p></div></div>
+      <div class="panel-header"><div><h2 class="panel-title">App theme and font</h2><p class="panel-caption">Preview a shared engineering-inspired look. Save and publish to apply it to the public website.</p></div></div>
       <div class="theme-options" role="radiogroup" aria-label="App theme">
         ${Object.entries(window.NDLOVU_THEME_PALETTES).map(([key, palette]) => `<button class="theme-option ${theme === key ? "selected" : ""}" type="button" data-theme="${key}" role="radio" aria-checked="${theme === key}">
-          <span class="theme-swatch" style="background:${palette.primary}"></span><strong>${key.charAt(0).toUpperCase() + key.slice(1)}</strong>${theme === key ? '<span class="theme-check">✓</span>' : ""}
+          <span class="theme-swatch" style="background:linear-gradient(135deg,${palette.primary},${palette.dark})"></span><strong>${escapeHTML(palette.label || key)}</strong>${theme === key ? '<span class="theme-check">✓</span>' : ""}
         </button>`).join("")}
       </div>
       <label class="site-editor-field">Font family
@@ -962,12 +1189,16 @@ function itSupportPage() {
 }
 
 function hrPayrollPage() {
+  if (!["owner", "hr"].includes(currentRole)) {
+    return `${pageHeader("HR & Payroll", "Confidential employee pay periods and payroll records.", "Restricted", "no-action")}
+      <section class="panel"><div class="table-empty">Payroll permissions are unchanged and remain limited to owner and HR roles.</div></section>`;
+  }
   const totals = data.payroll.reduce((sum, record) => sum + record.net, 0);
   const paid = data.payroll.filter((record) => record.status === "paid").reduce((sum, record) => sum + record.net, 0);
   const rows = data.payroll.length ? `<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Pay period</th><th>Basic</th><th>Allowances</th><th>Deductions</th><th>Net pay</th><th>Status</th></tr></thead><tbody>${data.payroll.map((record) => `<tr><td class="customer-cell">${escapeHTML(record.employee)}</td><td>${escapeHTML(record.periodStart)} to ${escapeHTML(record.periodEnd)}</td><td>${money(record.basic)}</td><td>${money(record.allowances)}</td><td>${money(record.deductions)}</td><td class="invoice-amount">${money(record.net)}</td><td>${statusBadge(record.status === "paid" ? "Paid" : "Draft")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="table-empty">No payroll records have been created.</div>';
   return `${pageHeader("HR & Payroll", "Confidential employee pay periods and payroll records.", "", "")}
     ${payrollUnavailable ? '<section class="panel"><div class="table-empty">Payroll records are unavailable. Apply the latest payroll database migration and reload.</div></section>' : ""}
-    <section class="stats-grid">${statCard("Net payroll", money(totals), "This period", "All visible payroll records", "R")}${statCard("Paid", money(paid), "Processed", "Completed payroll records", "✓")}${statCard("Employees", data.payroll.length ? new Set(data.payroll.map((record) => record.employee)).size : 0, "Payroll entries", "Unique employee names", "♧")}${statCard("Access", "HR only", "Restricted", "Visible to the HR role", "◉")}</section>
+    <section class="stats-grid">${statCard("Net payroll", money(totals), "This period", "All visible payroll records", "R")}${statCard("Paid", money(paid), "Processed", "Completed payroll records", "✓")}${statCard("Employees", data.payroll.length ? new Set(data.payroll.map((record) => record.employee)).size : 0, "Payroll entries", "Unique employee names", "♧")}${statCard("Access", "Owner & HR", "Restricted", "Confidential role-based access", "◉")}</section>
     <section class="panel">
       <div class="panel-header"><div><h2 class="panel-title">Create payroll record</h2><p class="panel-caption">Confidential HR information</p></div></div>
       <form class="payroll-form" id="payroll-form">
@@ -988,16 +1219,20 @@ const pageRenderers = { overview: overviewPage, jobs: jobsPage, customers: custo
 const pageNames = { overview: "Overview", jobs: "Job cards", customers: "Customers", inventory: "Inventory", invoices: "Invoices", team: "Team", inspections: "Inspections", reports: "Reports", hr: "HR & Payroll", admin: "Admin insights", "it-support": "Website & IT" };
 
 function render() {
-  if (!canAccessPage(currentPage)) currentPage = "overview";
-  pageContent.innerHTML = pageRenderers[currentPage]();
+  if (!canAccessPage(currentPage)) {
+    currentPage = "overview";
+    storeWorkspacePage();
+  }
+  const pendingEmail = data.team.find((member) => member.userId === currentUserId)?.pendingWorkEmail;
+  pageContent.innerHTML = `${pendingEmail ? `<section class="pending-email-notice"><div><strong>Confirm your login email change</strong><span>${escapeHTML(pendingEmail)} is pending. Your current login remains active until you verify it.</span></div><button class="button button-small" type="button" data-send-email-verification="${escapeHTML(pendingEmail)}">Send verification email</button></section>` : ""}${pageRenderers[currentPage]()}`;
   document.getElementById("breadcrumb-current").textContent = pageNames[currentPage];
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.page === currentPage));
   const adminLink = document.querySelector(".admin-nav-link");
-  adminLink.hidden = !isAdmin;
+  adminLink.hidden = !canAccessPage("admin");
   const itLink = document.querySelector(".it-nav-link");
-  itLink.hidden = !canManageWebsite();
+  itLink.hidden = !canAccessPage("it-support");
   const hrLink = document.querySelector(".hr-nav-link");
-  hrLink.hidden = currentRole !== "hr";
+  hrLink.hidden = !canAccessPage("hr");
   document.querySelectorAll(".nav-link[data-page]").forEach((link) => {
     link.hidden = !canAccessPage(link.dataset.page);
   });
@@ -1018,12 +1253,50 @@ function render() {
   document.querySelector(".auth-brand strong").textContent = siteSettings.brandName;
   applyCompanyLogo();
   document.getElementById("job-nav-count").textContent = data.jobs.filter((job) => job.status !== "Ready for pickup").length;
+  const notificationDot = document.getElementById("notification-dot");
+  notificationDot.hidden = workspaceNotifications().length === 0;
   bindPageEvents();
+}
+
+function workspaceNotifications() {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const alerts = [];
+  if (canAccessPage("jobs")) {
+    data.jobs.filter((job) => job.dueAt && job.dueAt < today && !["Ready for pickup", "Completed", "Cancelled"].includes(job.status))
+      .forEach((job) => alerts.push({ title: `${job.id} is overdue`, detail: `${job.customer} · ${job.service}`, page: "jobs", icon: "◷" }));
+  }
+  if (canAccessPage("inventory")) {
+    data.inventory.filter((item) => Number(item.stock) <= Number(item.minimum))
+      .forEach((item) => alerts.push({ title: `${item.name} is low`, detail: `${item.stock} in stock · reorder level ${item.minimum}`, page: "inventory", icon: "⚙" }));
+  }
+  if (canAccessPage("invoices")) {
+    data.invoices.filter((invoice) => invoice.status === "Overdue")
+      .forEach((invoice) => alerts.push({ title: `${invoice.id} is overdue`, detail: `${invoice.customer} · ${money(invoice.balance)} outstanding`, page: "invoices", icon: "▧" }));
+  }
+  return alerts;
+}
+
+function openNotifications() {
+  const alerts = workspaceNotifications();
+  dialogContent.innerHTML = `<section class="notification-center" aria-labelledby="notification-title">
+    <header class="notification-center-header"><div><p class="eyebrow">WORKSPACE ALERTS</p><h2 id="notification-title">Notifications</h2></div><button class="icon-button" type="button" data-close-notifications aria-label="Close notifications">×</button></header>
+    ${alerts.length ? `<div class="notification-list">${alerts.map((alert, index) => `<button class="notification-item" type="button" data-notification-page="${alert.page}" data-notification-index="${index}"><span class="notification-item-icon" aria-hidden="true">${alert.icon}</span><span><strong>${escapeHTML(alert.title)}</strong><small>${escapeHTML(alert.detail)}</small></span><span class="notification-chevron" aria-hidden="true">›</span></button>`).join("")}</div>` : `<div class="notification-empty"><span aria-hidden="true">✓</span><strong>You’re all caught up</strong><p>There are no current workshop alerts.</p></div>`}
+    <footer class="notification-center-footer"><span>${alerts.length} active alert${alerts.length === 1 ? "" : "s"}</span><button class="button button-small" type="button" data-close-notifications>Done</button></footer>
+  </section>`;
+  dialog.showModal();
+  dialogContent.querySelectorAll("[data-close-notifications]").forEach((button) => button.addEventListener("click", () => dialog.close()));
+  dialogContent.querySelectorAll("[data-notification-page]").forEach((button) => button.addEventListener("click", () => {
+    const page = button.dataset.notificationPage;
+    dialog.close();
+    navigate(page);
+  }));
 }
 
 function navigate(page) {
   if (!pageRenderers[page] || !canAccessPage(page)) return;
   currentPage = page;
+  storeWorkspacePage();
   document.getElementById("sidebar").classList.remove("open");
   render();
   if (page === "admin") refreshSupportInbox();
@@ -1034,8 +1307,8 @@ function bindPageEvents() {
   const payrollForm = document.getElementById("payroll-form");
   if (payrollForm) payrollForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (currentRole !== "hr") {
-      toast("Payroll access is restricted to the HR role.");
+    if (!["owner", "hr"].includes(currentRole)) {
+      toast("Payroll access is restricted to authorized company roles.");
       return;
     }
     const submitButton = payrollForm.querySelector("[type='submit']");
@@ -1070,6 +1343,37 @@ function bindPageEvents() {
   pageContent.querySelectorAll("[data-action^='new-']").forEach((button) => button.addEventListener("click", () => {
     openForm(button.dataset.action === "new-purchase-order" ? "purchase-orders" : currentPage);
   }));
+  pageContent.querySelectorAll("[data-member-access]").forEach((button) => button.addEventListener("click", async () => {
+    const active = button.dataset.active !== "true";
+    const action = active ? "restore access to" : "remove access for";
+    if (!window.confirm(`Are you sure you want to ${action} this member?`)) return;
+    const confirmationPassword = window.prompt(`Enter your current password to confirm ${action} this member.`);
+    if (confirmationPassword === null) return;
+    button.disabled = true;
+    try {
+      const { data: result, error } = await supabaseClient.functions.invoke("set-company-user-access", {
+        body: {
+          shopId: currentShopId,
+          userId: button.dataset.userId,
+          active,
+          confirmationPassword,
+        },
+      });
+      if (error) throw error;
+      if (result?.error) throw new Error(result.error);
+      if (!active && button.dataset.userId === currentUserId) {
+        window.location.reload();
+        return;
+      }
+      await loadWorkspaceData(currentRole);
+      render();
+      toast(result?.message || "Workspace access updated.");
+    } catch (error) {
+      console.error("Could not update company member access.", error);
+      toast(error.message || "Could not update workspace access.");
+      button.disabled = false;
+    }
+  }));
   pageContent.querySelectorAll(".role-assignment").forEach((form) => form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const submitButton = form.querySelector("[type='submit']");
@@ -1081,11 +1385,17 @@ function bindPageEvents() {
           shopId: currentShopId,
           userId: form.dataset.userId,
           fullName: new FormData(form).get("fullName"),
-          role: new FormData(form).get("role"),
+          workEmail: new FormData(form).get("workEmail"),
+          role: form.querySelector('select[name="role"]').value,
+          confirmationPassword: new FormData(form).get("confirmationPassword"),
         },
       });
       if (error) throw error;
       if (result?.error) throw new Error(result.error);
+      if (form.dataset.userId === currentUserId) {
+        window.location.reload();
+        return;
+      }
       await loadWorkspaceData(currentRole);
       render();
       toast(result?.message || "Company role updated.");
@@ -1093,9 +1403,41 @@ function bindPageEvents() {
       console.error("Could not update company member role.", error);
       toast(error.message || "Could not update company role.");
     } finally {
+      form.querySelector('[name="confirmationPassword"]').value = "";
       if (submitButton.isConnected) {
         submitButton.disabled = false;
         submitButton.textContent = "Save changes";
+      }
+    }
+  }));
+  pageContent.querySelectorAll(".page-access-form").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitButton = form.querySelector("[type='submit']");
+    submitButton.disabled = true;
+    submitButton.textContent = "Saving...";
+    try {
+      const { data: result, error } = await supabaseClient.functions.invoke("update-company-user-role", {
+        body: {
+          shopId: currentShopId,
+          userId: form.dataset.userId,
+          role: form.dataset.role,
+          allowedPages: [...form.querySelectorAll('input[name="allowedPages"]:checked')].map((input) => input.value),
+          confirmationPassword: new FormData(form).get("confirmationPassword"),
+        },
+      });
+      if (error) throw error;
+      if (result?.error) throw new Error(result.error);
+      await loadWorkspaceData(currentRole);
+      render();
+      toast(result?.message || "Workspace page access updated.");
+    } catch (error) {
+      console.error("Could not update workspace page access.", error);
+      toast(error.message || "Could not update workspace page access.");
+    } finally {
+      form.querySelector('[name="confirmationPassword"]').value = "";
+      if (submitButton.isConnected) {
+        submitButton.disabled = false;
+        submitButton.textContent = "Save page access";
       }
     }
   }));
@@ -1562,6 +1904,7 @@ function openForm(kind, selectedInvoiceId = null) {
     ];
     fields = `${field("name", "Full name", "e.g. Alex Morgan", "text", true)}${field("email", "Work email", "name@company.co.za", "email", true)}
       <div class="form-field"><label for="field-role">Company role *</label><select id="field-role" name="role" required>${roles.map(([role, label]) => `<option value="${role}">${label}</option>`).join("")}</select></div>
+      <div class="form-field"><label for="field-confirmation-password">Your current password *</label><input id="field-confirmation-password" name="confirmationPassword" type="password" autocomplete="off" required></div>
       ${["owner", "admin", "it_support"].includes(currentRole) ? `${field("password", "Initial password", "At least 12 characters", "password")}<p class="form-help">Owner, admin, and IT support can set an initial password. Leave blank to send an email invitation instead.</p><div class="form-field"><label for="field-confirm-password">Confirm initial password</label><input id="field-confirm-password" name="confirmPassword" type="password" minlength="12" autocomplete="new-password"></div>` : '<p class="form-help">Leave password setup to an owner, admin, or IT support account. This account will send an email invitation.</p>'}`;
   }
   if (type === "inspections") {
@@ -1801,32 +2144,37 @@ function openForm(kind, selectedInvoiceId = null) {
         }
       }
       const submitButton = event.currentTarget.querySelector("[type='submit']");
+      const form = event.currentTarget;
       submitButton.disabled = true;
       submitButton.textContent = "Creating...";
-      const { data: result, error } = await supabaseClient.functions.invoke("create-company-user", {
-        body: {
-          fullName: value("name"),
-          email: value("email"),
-          role: value("role"),
-          shopId: currentShopId,
-          password: password || undefined,
-          redirectTo: appRedirectUrl(),
-        },
-      });
-      submitButton.disabled = false;
-      submitButton.textContent = "Save team member";
-      if (error) {
-        toast(error.message || "The user could not be created.");
-        return;
+      try {
+        const { data: result, error } = await supabaseClient.functions.invoke("create-company-user", {
+          body: {
+            fullName: value("name"),
+            email: value("email"),
+            role: value("role"),
+            shopId: currentShopId,
+            password: password || undefined,
+            confirmationPassword: value("confirmationPassword"),
+            redirectTo: appRedirectUrl(),
+          },
+        });
+        if (error) throw error;
+        if (result?.error) throw new Error(result.error);
+        await loadWorkspaceData(currentRole);
+        dialog.close();
+        render();
+        toast(result?.message || "Company invitation sent.");
+      } catch (error) {
+        console.error("Could not create company user.", error);
+        toast(error.message || "The user could not be created. Check the user-creation function deployment.");
+      } finally {
+        form.querySelector('[name="confirmationPassword"]').value = "";
+        if (submitButton.isConnected) {
+          submitButton.disabled = false;
+          submitButton.textContent = "Save team member";
+        }
       }
-      if (result?.error) {
-        toast(result.error);
-        return;
-      }
-      await loadWorkspaceData(currentRole);
-      dialog.close();
-      render();
-      toast(result?.message || "Company invitation sent.");
       return;
     } else {
       const id = `INV-${String(data.invoices.length + 1).padStart(4, "0")}`;
@@ -1841,17 +2189,236 @@ function openForm(kind, selectedInvoiceId = null) {
   dialog.showModal();
 }
 
+function openRecordEditForm(type, id) {
+  if (!canEditWorkspaceData()) {
+    toast("Only the owner, admin, or IT support can edit these workspace records.");
+    return;
+  }
+  const record = {
+    customer: data.customers.find((item) => item.id === id),
+    vehicle: data.vehicles.find((item) => item.id === id),
+    job: data.jobs.find((item) => item.dbId === id),
+    inventory: data.inventory.find((item) => item.id === id),
+    "purchase-order": data.purchaseOrders.find((item) => item.id === id),
+    inspection: data.inspections.find((item) => item.id === id),
+  }[type];
+  if (!record) {
+    toast("That workspace record is no longer available. Reload the page and try again.");
+    return;
+  }
+  const escapeValue = (value) => escapeHTML(value ?? "");
+  const input = (name, label, value, inputType = "text", required = false, extra = "") =>
+    `<div class="form-field"><label for="edit-${name}">${label}${required ? " *" : ""}</label><input id="edit-${name}" name="${name}" type="${inputType}" value="${escapeValue(value)}" ${required ? "required" : ""} ${extra}></div>`;
+  const textarea = (name, label, value, rows = 3) =>
+    `<div class="form-field"><label for="edit-${name}">${label}</label><textarea id="edit-${name}" name="${name}" rows="${rows}">${escapeValue(value)}</textarea></div>`;
+  const options = (items, selected, emptyLabel = null) =>
+    `${emptyLabel === null ? "" : `<option value="">${escapeValue(emptyLabel)}</option>`}${items.map(([value, label]) => `<option value="${escapeValue(value)}" ${String(value) === String(selected ?? "") ? "selected" : ""}>${escapeValue(label)}</option>`).join("")}`;
+  let title = "Edit record";
+  let fields = "";
+
+  if (type === "customer") {
+    title = "Edit customer";
+    fields = `${input("fullName", "Full name", record.name, "text", true, "maxlength='160'")}
+      ${input("email", "Email address", record.email === "—" ? "" : record.email, "email")}
+      ${input("phone", "Phone number", record.phone === "—" ? "" : record.phone, "tel")}`;
+  } else if (type === "vehicle") {
+    title = "Edit vehicle";
+    fields = `<div class="form-field"><label for="edit-customer">Customer *</label><select id="edit-customer" name="customer" required>${options(data.customers.map((item) => [item.id, item.name]), record.customer_id)}</select></div>
+      ${input("make", "Make", record.make, "text", true, "maxlength='80'")}
+      ${input("model", "Model", record.model, "text", true, "maxlength='80'")}
+      ${input("modelYear", "Model year", record.modelYear || "", "number", false, "min='1886' max='2200' step='1'")}
+      ${input("registration", "Registration", record.registration || "", "text", false, "maxlength='32'")}
+      ${input("vin", "VIN", record.vin || "", "text", false, "maxlength='32'")}`;
+  } else if (type === "job") {
+    title = `Edit job card ${record.id}`;
+    fields = `<div class="form-field"><label for="edit-customer">Customer *</label><select id="edit-customer" name="customer" required>${options(data.customers.map((item) => [item.id, item.name]), record.customerId)}</select></div>
+      <div class="form-field"><label for="edit-vehicle">Vehicle</label><select id="edit-vehicle" name="vehicle">${options(data.vehicles.map((item) => [item.id, `${item.make} ${item.model}${item.registration ? ` · ${item.registration}` : ""}`]), record.vehicleId, "No vehicle linked")}</select></div>
+      ${input("summary", "Service / repair summary", record.summary || record.service, "text", true, "maxlength='500'")}
+      ${textarea("description", "Job description", record.description || "")}
+      <div class="form-field"><label for="edit-status">Status</label><select id="edit-status" name="status">${options(Object.entries(dbStatusLabels).map(([value, label]) => [value, label]), dbStatusValues[record.status] || record.status)}</select></div>
+      <div class="form-field"><label for="edit-priority">Priority</label><select id="edit-priority" name="priority">${options([["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"]], (record.priority || "Normal").toLowerCase())}</select></div>
+      ${input("dueAt", "Due date", record.dueAt || "", "date")}
+      <div class="form-field"><label for="edit-assignment">Assigned to</label><select id="edit-assignment" name="assignment">${options(data.team.filter((member) => member.isActive).map((member) => [member.userId, member.name]), record.assignedTo, "Unassigned")}</select></div>`;
+  } else if (type === "inventory") {
+    title = "Edit inventory item";
+    fields = `${input("name", "Item name", record.name, "text", true, "maxlength='160'")}
+      ${input("sku", "SKU / barcode", record.sku, "text", true, "maxlength='80'")}
+      ${input("category", "Category", record.category || "General", "text", false, "maxlength='80'")}
+      ${input("minimum", "Reorder level", record.minimum, "number", true, "min='0' step='1'")}
+      ${input("price", "Unit price (ZAR)", record.price, "number", true, "min='0' step='0.01'")}
+      <p class="form-help">On-hand stock is maintained through inventory movements and purchase-order receiving. Use those workflows to adjust quantities.</p>`;
+  } else if (type === "purchase-order") {
+    title = `Edit ${record.number}`;
+    fields = `${input("supplier", "Supplier", record.supplier, "text", true, "maxlength='200'")}
+      ${textarea("orderNotes", "Notes", record.notes || "", 2)}
+      ${record.items.map((item) => `<div class="purchase-order-line" data-item-id="${escapeValue(item.id)}">
+        <div class="form-field"><label>${escapeValue(item.name)} · ${escapeValue(item.sku)}</label><input value="${escapeValue(item.name)}" disabled></div>
+        <div class="form-field"><label for="edit-quantity-${escapeValue(item.id)}">Quantity ordered</label><input id="edit-quantity-${escapeValue(item.id)}" name="quantity-${escapeValue(item.id)}" type="number" min="${item.received}" step="1" value="${item.ordered}" required></div>
+        <div class="form-field"><label for="edit-cost-${escapeValue(item.id)}">Unit cost (ZAR)</label><input id="edit-cost-${escapeValue(item.id)}" name="cost-${escapeValue(item.id)}" type="number" min="0" step="0.01" value="${item.unitCost}" required></div>
+        <p class="form-help">Already received: ${item.received}</p>
+      </div>`).join("")}
+      <p class="form-help">Received items and inventory history cannot be changed here. Cancelled or fully received orders are read-only.</p>`;
+  } else if (type === "inspection") {
+    title = `Edit ${record.template}`;
+    const template = data.inspectionTemplates.find((item) => item.id === record.templateId);
+    if (!template) {
+      toast("The inspection template is no longer available, so this record cannot be edited.");
+      return;
+    }
+    const resultByItem = new Map(record.results.map((item) => [item.template_item_id, item]));
+    fields = `${textarea("inspectionNotes", "Inspection notes", record.notes)}
+      ${template.items.map((item) => {
+        const savedResult = resultByItem.get(item.id);
+        const resultOptions = [["pass", "Pass"], ["attention", "Needs attention"], ["fail", "Fail"], ["not_applicable", "Not applicable"]];
+        return `<div class="form-field"><label for="edit-result-${escapeValue(item.id)}">${escapeValue(item.label)}</label><select id="edit-result-${escapeValue(item.id)}" name="result-${escapeValue(item.id)}" required>${options(resultOptions, savedResult?.result)}</select>${textarea(`result-notes-${item.id}`, "Checklist notes", savedResult?.notes || "", 2)}</div>`;
+      }).join("")}
+      <p class="form-help">Inspection status and completion history are preserved.</p>`;
+  }
+
+  dialogContent.innerHTML = `<form class="form-dialog" id="record-edit-form"><div class="dialog-header"><h2>${escapeValue(title)}</h2><button class="dialog-close" type="button" aria-label="Close dialog">×</button></div><div class="dialog-form"><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button" type="button" data-cancel>Cancel</button><button class="button button-primary" type="submit">Save changes</button></div></div></form>`;
+  dialogContent.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialogContent.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+  const form = dialogContent.querySelector("#record-edit-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(form);
+    const value = (name) => String(formData.get(name) || "").trim();
+    const saveButton = form.querySelector("[type='submit']");
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+    try {
+      let response;
+      if (type === "customer") {
+        response = await supabaseClient.from("customers").update({
+          full_name: value("fullName"),
+          email: value("email") || null,
+          phone: value("phone") || null,
+        }).eq("shop_id", currentShopId).eq("id", id).select("id").maybeSingle();
+      } else if (type === "vehicle") {
+        const year = value("modelYear") ? Number(value("modelYear")) : null;
+        if (year !== null && (!Number.isInteger(year) || year < 1886 || year > 2200)) throw new Error("Enter a valid model year.");
+        response = await supabaseClient.from("vehicles").update({
+          customer_id: value("customer"),
+          make: value("make"),
+          model: value("model"),
+          model_year: year,
+          registration: value("registration") || null,
+          vin: value("vin") || null,
+        }).eq("shop_id", currentShopId).eq("id", id).select("id").maybeSingle();
+      } else if (type === "job") {
+        const vehicleId = value("vehicle") || null;
+        if (vehicleId && !data.vehicles.some((vehicle) => vehicle.id === vehicleId && vehicle.customer_id === value("customer"))) {
+          throw new Error("Choose a vehicle belonging to the selected customer.");
+        }
+        const dueDate = value("dueAt");
+        response = await supabaseClient.from("job_cards").update({
+          customer_id: value("customer"),
+          vehicle_id: vehicleId,
+          summary: value("summary"),
+          description: value("description") || null,
+          status: value("status"),
+          priority: value("priority"),
+          assigned_to: value("assignment") || null,
+          due_at: dueDate ? new Date(`${dueDate}T23:59:59`).toISOString() : null,
+        }).eq("shop_id", currentShopId).eq("id", id).select("id").maybeSingle();
+      } else if (type === "inventory") {
+        const minimum = Number(value("minimum"));
+        const price = Number(value("price"));
+        if (!Number.isInteger(minimum) || minimum < 0 || !Number.isFinite(price) || price < 0) {
+          throw new Error("Enter a valid non-negative reorder level and unit price.");
+        }
+        response = await supabaseClient.from("inventory_items").update({
+          name: value("name"),
+          sku: value("sku"),
+          category: value("category") || "General",
+          reorder_level: minimum,
+          unit_price: price,
+        }).eq("shop_id", currentShopId).eq("id", id).select("id").maybeSingle();
+      } else if (type === "purchase-order") {
+        const items = record.items.map((item) => ({
+          item_id: item.id,
+          quantity: Number(value(`quantity-${item.id}`)),
+          unit_cost: Number(value(`cost-${item.id}`)),
+        }));
+        if (items.some((item, index) => !Number.isInteger(item.quantity) || item.quantity < record.items[index].received || !Number.isFinite(item.unit_cost) || item.unit_cost < 0)) {
+          throw new Error("Order quantities must be whole numbers no lower than quantities already received, and costs cannot be negative.");
+        }
+        response = await supabaseClient.rpc("update_purchase_order", {
+          target_shop_id: currentShopId,
+          target_order_id: id,
+          target_supplier_name: value("supplier"),
+          target_notes: value("orderNotes") || null,
+          requested_items: items,
+        });
+      } else {
+        const resultItems = data.inspectionTemplates.find((item) => item.id === record.templateId).items.map((item) => ({
+          template_item_id: item.id,
+          result: value(`result-${item.id}`),
+          notes: value(`result-notes-${item.id}`) || null,
+        }));
+        response = await supabaseClient.rpc("update_inspection_run", {
+          target_shop_id: currentShopId,
+          target_run_id: id,
+          inspection_notes: value("inspectionNotes") || null,
+          result_items: resultItems,
+        });
+      }
+      if (response.error) throw response.error;
+      if (response.data === null && ["customer", "vehicle", "job", "inventory"].includes(type)) {
+        throw new Error("The record was not updated. It may have been removed or your access changed.");
+      }
+      await loadWorkspaceData(currentRole);
+      dialog.close();
+      render();
+      toast("Workspace record updated.");
+    } catch (error) {
+      console.error(`Could not update ${type} record.`, error);
+      toast(error.message || "The record could not be updated.");
+      saveButton.disabled = false;
+      saveButton.textContent = "Save changes";
+    }
+  });
+  dialog.showModal();
+}
+
+pageContent.addEventListener("click", (event) => {
+  const verifyButton = event.target.closest("[data-send-email-verification]");
+  if (verifyButton) {
+    sendPendingEmailVerification(verifyButton);
+    return;
+  }
+  const button = event.target.closest("[data-edit-record]");
+  if (button) openRecordEditForm(button.dataset.editRecord, button.dataset.recordId);
+});
+
+async function sendPendingEmailVerification(button) {
+  if (!supabaseClient || !button.dataset.sendEmailVerification) return;
+  button.disabled = true;
+  button.textContent = "Sending...";
+  try {
+    const { error } = await supabaseClient.auth.updateUser(
+      { email: button.dataset.sendEmailVerification },
+      { emailRedirectTo: appRedirectUrl() },
+    );
+    if (error) throw error;
+    toast("Verification email sent. Your current login remains active until you confirm the new address.");
+  } catch (error) {
+    console.error("Could not send login email verification.", error);
+    toast(error.message || "Could not send login email verification.");
+    button.disabled = false;
+    button.textContent = "Send verification email";
+  }
+}
+
 function exportData() {
-  const payload = JSON.stringify(data, null, 2);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
-  link.download = "ndlovu-automotives-workshop-data.json";
-  link.click();
-  URL.revokeObjectURL(link.href);
-  toast("Workshop data exported.");
+  openExportDialog("data");
 }
 
 function downloadReport() {
+  openExportDialog("report");
+}
+
+function createWorkspaceReport() {
   const confirmedPayments = data.invoices.reduce((sum, invoice) => sum + (invoice.amountPaid || 0), 0);
   const outstandingBalance = data.invoices.reduce((sum, invoice) =>
     sum + (["Unpaid", "Partially paid", "Overdue"].includes(invoice.status) ? invoice.balance || 0 : 0), 0);
@@ -1859,27 +2426,150 @@ function downloadReport() {
     counts[job.service] = (counts[job.service] || 0) + 1;
     return counts;
   }, {});
-  const rows = [
-    ["Ndlovu Automotives workspace report", new Date().toISOString()],
-    ["Metric", "Value"],
-    ["Customers", data.customers.length],
-    ["Vehicles", data.vehicles.length],
-    ["Job cards", data.jobs.length],
-    ["Confirmed payments (ZAR)", confirmedPayments],
-    ["Outstanding balance (ZAR)", outstandingBalance],
-    ["Inventory value (ZAR)", data.inventory.reduce((sum, item) => sum + item.stock * item.price, 0)],
-    [],
-    ["Service summary", "Job cards"],
-    ...Object.entries(services),
-  ];
-  const csv = rows.map((row) => row.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  return {
+    generatedAt: new Date().toISOString(),
+    metrics: [
+      { Metric: "Customers", Value: data.customers.length },
+      { Metric: "Vehicles", Value: data.vehicles.length },
+      { Metric: "Job cards", Value: data.jobs.length },
+      { Metric: "Confirmed payments (ZAR)", Value: confirmedPayments },
+      { Metric: "Outstanding balance (ZAR)", Value: outstandingBalance },
+      { Metric: "Inventory value (ZAR)", Value: data.inventory.reduce((sum, item) => sum + item.stock * item.price, 0) },
+    ],
+    services: Object.entries(services).map(([service, jobCards]) => ({ Service: service, "Job cards": jobCards })),
+  };
+}
+
+function getExportSections(kind) {
+  if (kind === "report") {
+    const report = createWorkspaceReport();
+    return [
+      { title: "Workspace summary", rows: [{ "Generated at": report.generatedAt }, ...report.metrics] },
+      { title: "Service summary", rows: report.services },
+    ];
+  }
+  return Object.entries(data).map(([title, rows]) => ({
+    title,
+    rows: Array.isArray(rows) ? rows : [{ Value: rows }],
+  }));
+}
+
+function exportFieldNames(sections) {
+  return [...new Set(sections.flatMap((section) =>
+    section.rows.flatMap((row) => row && typeof row === "object" && !Array.isArray(row) ? Object.keys(row) : ["Value"])
+  ))].sort((a, b) => a.localeCompare(b));
+}
+
+function exportCellValue(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function createCsvExport(sections) {
+  const fields = exportFieldNames(sections);
+  const rows = [["Dataset", "Record", ...fields]];
+  for (const section of sections) {
+    section.rows.forEach((record, index) => {
+      const values = record && typeof record === "object" && !Array.isArray(record)
+        ? record
+        : { Value: record };
+      rows.push([section.title, index + 1, ...fields.map((field) => values[field])]);
+    });
+  }
+  const csvCell = (value) => {
+    const original = exportCellValue(value);
+    const safeValue = typeof value === "string" && /^[\t\r\n ]*[=+\-@]/.test(original)
+      ? `'${original}`
+      : original;
+    return `"${safeValue.replaceAll('"', '""')}"`;
+  };
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+}
+
+function createWordDocument(sections, title) {
+  const content = sections.map((section) => {
+    const fields = exportFieldNames([{ rows: section.rows }]);
+    if (!section.rows.length) return `<h2>${escapeHTML(section.title)}</h2><p>No records.</p>`;
+    const headings = fields.map((field) => `<th>${escapeHTML(field)}</th>`).join("");
+    const rows = section.rows.map((record) => {
+      const values = record && typeof record === "object" && !Array.isArray(record)
+        ? record
+        : { Value: record };
+      return `<tr>${fields.map((field) => `<td>${escapeHTML(exportCellValue(values[field]))}</td>`).join("")}</tr>`;
+    }).join("");
+    return `<h2>${escapeHTML(section.title)}</h2><table><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
+  }).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHTML(title)}</title>
+    <style>body{font-family:Arial,sans-serif;color:#24342b;margin:32px}h1{font-size:22px}h2{font-size:16px;margin-top:26px}table{border-collapse:collapse;width:100%;margin:10px 0 20px;font-size:10pt}th,td{border:1px solid #cbd5cd;padding:6px;text-align:left;vertical-align:top}th{background:#edf3ee}td{overflow-wrap:anywhere}p{color:#66736a}</style>
+    </head><body><h1>${escapeHTML(title)}</h1>${content}</body></html>`;
+}
+
+function downloadExport(blob, filename) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `ndlovu-automotives-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("Workshop report downloaded.");
+}
+
+function openExportDialog(kind) {
+  const label = kind === "report" ? "Workspace report" : "All workspace data";
+  dialogContent.innerHTML = `<form class="form-dialog" id="export-format-form">
+    <div class="dialog-header"><h2>Export ${escapeHTML(label)}</h2><button class="dialog-close" type="button" aria-label="Close dialog">×</button></div>
+    <div class="dialog-form"><div class="form-grid">
+      <div class="form-field full"><label for="export-format">Save format</label><select id="export-format" name="format" required>
+        <option value="json">JSON data file</option><option value="csv">CSV spreadsheet</option>
+        <option value="word">Word-compatible document (.doc)</option><option value="pdf">PDF (print or save as PDF)</option>
+      </select></div>
+      <p class="form-help full">The export includes only information available to your signed-in role.</p>
+    </div><div class="dialog-actions"><button class="button" type="button" data-cancel>Cancel</button><button class="button button-primary" type="submit">Continue</button></div></div>
+  </form>`;
+  dialogContent.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
+  dialogContent.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+  dialogContent.querySelector("#export-format-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const format = String(new FormData(event.currentTarget).get("format"));
+    const date = new Date().toISOString().slice(0, 10);
+    const sections = getExportSections(kind);
+    const title = kind === "report" ? "Ndlovu Automotives Workspace Report" : "Ndlovu Automotives Workspace Data";
+    try {
+      if (format === "pdf") {
+        const printWindow = window.open("", "_blank");
+        if (!printWindow) throw new Error("Allow pop-ups to open the print dialog, then choose Save as PDF.");
+        printWindow.document.open();
+        printWindow.document.write(createWordDocument(sections, title));
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => printWindow.print(), 300);
+      } else if (format === "word") {
+        downloadExport(
+          new Blob([`\uFEFF${createWordDocument(sections, title)}`], { type: "application/msword;charset=utf-8" }),
+          `ndlovu-automotives-${kind}-${date}.doc`,
+        );
+      } else if (format === "csv") {
+        downloadExport(
+          new Blob([createCsvExport(sections)], { type: "text/csv;charset=utf-8" }),
+          `ndlovu-automotives-${kind}-${date}.csv`,
+        );
+      } else if (format === "json") {
+        const payload = kind === "report" ? createWorkspaceReport() : data;
+        downloadExport(
+          new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }),
+          `ndlovu-automotives-${kind}-${date}.json`,
+        );
+      } else {
+        throw new Error("Choose a supported export format.");
+      }
+      dialog.close();
+      if (format !== "pdf") toast(`${label} exported as ${format.toUpperCase()}.`);
+    } catch (error) {
+      console.error("Could not export workspace data.", error);
+      toast(error.message || "Could not export workspace data.");
+    }
+  });
+  if (!dialog.open) dialog.showModal();
 }
 
 document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("click", () => navigate(link.dataset.page)));
@@ -1887,14 +2577,37 @@ document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("
 function applyTheme(theme, fontFamily = siteSettings.appFont) {
   const selected = window.NDLOVU_THEME_PALETTES[theme] || window.NDLOVU_THEME_PALETTES.forest;
   const fontStack = window.NDLOVU_FONT_STACKS[fontFamily] || window.NDLOVU_FONT_STACKS["DM Sans"];
-  document.documentElement.style.setProperty("--green", selected.primary);
-  document.documentElement.style.setProperty("--green-dark", selected.dark);
-  document.documentElement.style.setProperty("--green-pale", selected.pale);
-  document.documentElement.style.setProperty("--font-body", fontStack);
-  document.documentElement.style.setProperty("--font-heading", fontStack);
-  document.documentElement.style.setProperty("--site-primary", selected.primary);
-  document.documentElement.style.setProperty("--site-dark", selected.dark);
-  document.documentElement.style.setProperty("--site-pale", selected.pale);
+  const variables = {
+    "--green": selected.primary,
+    "--green-dark": selected.dark,
+    "--green-pale": selected.pale,
+    "--canvas": selected.canvas,
+    "--white": selected.surface,
+    "--surface-alt": selected.surfaceAlt,
+    "--line": selected.line,
+    "--ink": selected.ink,
+    "--muted": selected.muted,
+    "--sidebar": selected.sidebar,
+    "--sidebar-hover": selected.sidebarHover,
+    "--sidebar-active": selected.sidebarActive,
+    "--site-primary": selected.primary,
+    "--site-dark": selected.dark,
+    "--site-pale": selected.pale,
+    "--site-background": selected.siteBackground,
+    "--site-surface": selected.siteSurface,
+    "--site-surface-alt": selected.siteSurfaceAlt,
+    "--site-line": selected.line,
+    "--site-text": selected.ink,
+    "--site-muted": selected.muted,
+    "--site-hero-start": selected.siteHeroStart,
+    "--site-hero-mid": selected.siteHeroMid,
+    "--site-hero-end": selected.siteHeroEnd,
+    "--font-body": fontStack,
+    "--font-heading": fontStack,
+  };
+  for (const [name, value] of Object.entries(variables)) {
+    document.documentElement.style.setProperty(name, value);
+  }
 }
 
 function appRedirectUrl() {
@@ -1946,6 +2659,7 @@ document.getElementById("support-button").addEventListener("click", () => {
   if (isAdmin) navigate("admin");
   else openSupportChat();
 });
+document.getElementById("team-chat-button").addEventListener("click", openTeamChat);
 document.getElementById("today-date").textContent = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(new Date());
 
 const authScreen = document.getElementById("auth-screen");
@@ -1983,11 +2697,20 @@ function authIdentityLabel(user) {
 
 async function loadCompanyMembership(user) {
   if (!supabaseClient || !user) return false;
-  const { data: memberships, error } = await supabaseClient
+  let membershipResult = await supabaseClient
     .from("shop_memberships")
-    .select("shop_id, role, shops(name)")
+    .select("shop_id, role, allowed_pages, shops(name)")
     .eq("user_id", user.id)
     .limit(1);
+  if (isMissingAllowedPagesColumn(membershipResult.error)) {
+    noteMissingAllowedPagesColumn();
+    membershipResult = await supabaseClient
+      .from("shop_memberships")
+      .select("shop_id, role, shops(name)")
+      .eq("user_id", user.id)
+      .limit(1);
+  }
+  const { data: memberships, error } = membershipResult;
   if (error) {
     console.error("Could not load company membership.", error);
     authError.textContent = "Signed in, but your company access could not be loaded.";
@@ -2001,9 +2724,10 @@ async function loadCompanyMembership(user) {
   const membership = memberships[0];
   currentShopId = membership.shop_id || memberships[0].shop_id;
   currentRole = membership.role;
+  currentPageAccess = Array.isArray(membership.allowed_pages) ? membership.allowed_pages : null;
   currentUserId = user.id;
   currentUserName = user.user_metadata?.full_name || user.email || "Company account";
-  isAdmin = ["owner", "admin", "manager", "supervisor"].includes(membership.role);
+  isAdmin = ["owner", "admin", "it_support", "manager", "supervisor"].includes(membership.role);
   isITSupport = membership.role === "it_support";
   document.getElementById("role-avatar").textContent = initials(user.email || "Company");
   document.getElementById("role-copy").innerHTML =
@@ -2023,6 +2747,7 @@ async function loadCompanyMembership(user) {
     siteSettings = { ...window.NDLOVU_SITE_DEFAULTS };
     applyTheme(siteSettings.appTheme, siteSettings.appFont);
   }
+  restoreWorkspacePage(user.id, currentShopId);
   render();
   return true;
 }
@@ -2037,6 +2762,8 @@ async function showAuthenticatedState(session) {
   }
   const hasMembership = await loadCompanyMembership(session.user);
   if (!hasMembership) return;
+  authForm.reset();
+  authError.textContent = "";
   document.querySelector(".app-shell").inert = false;
   authScreen.classList.add("hidden");
 }
@@ -2052,15 +2779,24 @@ if (!supabaseReady) {
     if (event === "PASSWORD_RECOVERY") passwordSetupRequired = true;
     if (session) showAuthenticatedState(session);
     else {
+      authForm.reset();
       isAdmin = false;
       isITSupport = false;
       currentShopId = null;
       currentRole = null;
+      currentPageAccess = null;
       currentUserId = null;
       currentUserName = null;
       currentPage = "overview";
+      membershipPageAccessUnavailable = false;
+      document.body.classList.remove("page-access-unavailable");
       data = emptyWorkspace();
       supportInbox = { conversations: [], tickets: [], loading: false, error: null };
+      if (teamChatChannel) {
+        const channel = teamChatChannel;
+        teamChatChannel = null;
+        void supabaseClient.removeChannel(channel);
+      }
       document.getElementById("profile-options").hidden = true;
       document.getElementById("role-toggle").setAttribute("aria-expanded", "false");
       topAvatar.textContent = initials("Company");
@@ -2085,19 +2821,25 @@ authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!supabaseClient) return;
   authError.textContent = "";
+  authError.style.color = "";
   authSubmit.disabled = true;
   authSubmit.textContent = "Signing in...";
   const formData = new FormData(authForm);
   const email = String(formData.get("email") || "").trim();
   const password = String(formData.get("password") || "");
-  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-  authSubmit.disabled = false;
-  authSubmit.textContent = "Sign in";
-  if (error) {
-    authError.textContent = error.message || "Sign-in failed. Check your email and password.";
-    return;
+  try {
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      authError.textContent = error.message || "Sign-in failed. Check your email and password.";
+      return;
+    }
+  } catch (error) {
+    console.error("Could not sign in.", error);
+    authError.textContent = error instanceof Error ? error.message : "Could not sign in. Please try again.";
+  } finally {
+    authSubmit.disabled = false;
+    authSubmit.textContent = "Sign in";
   }
-  if (data.session) await showAuthenticatedState(data.session);
 });
 
 authResetPassword.addEventListener("click", async () => {
@@ -2107,11 +2849,17 @@ authResetPassword.addEventListener("click", async () => {
     authError.textContent = "Enter your work email before requesting a reset.";
     return;
   }
-  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-    redirectTo: appRedirectUrl(),
-  });
-  authError.style.color = error ? "#b15d53" : "#558764";
-  authError.textContent = error ? error.message : "If the account exists, a password reset email has been sent.";
+  try {
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+      redirectTo: appRedirectUrl(),
+    });
+    authError.style.color = error ? "#b15d53" : "#558764";
+    authError.textContent = error ? error.message : "If the account exists, a password reset email has been sent.";
+  } catch (error) {
+    console.error("Could not request a password reset.", error);
+    authError.style.color = "#b15d53";
+    authError.textContent = error instanceof Error ? error.message : "Could not request a password reset. Please try again.";
+  }
 });
 
 passwordSetupForm.addEventListener("submit", async (event) => {
@@ -2149,5 +2897,7 @@ passwordSetupForm.addEventListener("submit", async (event) => {
 });
 
 topAvatar.addEventListener("click", signOutWithConfirmation);
+
+document.getElementById("notifications-button").addEventListener("click", openNotifications);
 
 render();

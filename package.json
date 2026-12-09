@@ -3,6 +3,6 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 0.0.0.0",
-    "check": "node --check app.js && node --check website.js && node --check site-content.js"
+    "check": "node --check app.js && node --check website.js && node --check site-content.js && node --check public-site-navigation.js && node --check public-site-pages.js"
   }
 }

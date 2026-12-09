@@ -22,7 +22,7 @@
         <p>Use the company account issued by Ndlovu Automotives.</p>
         <div class="auth-field">
           <label for="auth-email">Work email</label>
-          <input id="auth-email" name="email" type="email" autocomplete="email" required>
+          <input id="auth-email" name="email" type="email" autocomplete="username" required>
         </div>
         <div class="auth-field">
           <label for="auth-password">Password</label>
@@ -54,7 +54,7 @@
     </section>
     <div class="app-shell" inert>
       <aside class="sidebar" id="sidebar">
-        <a class="brand" href="website.html" aria-label="Ndlovu Automotives website">
+        <a class="brand" href="website.html?from=app" aria-label="Ndlovu Automotives website">
           <img class="brand-logo-image company-logo-image" alt="" hidden>
           <span class="brand-mark" aria-hidden="true"><span class="brand-mark-face">N</span><span class="brand-mark-side"></span></span>
           <span class="brand-name">Ndlovu<span>Automotives</span></span>
@@ -72,6 +72,7 @@
           <button class="nav-link" data-page="inventory"><span class="nav-icon">▦</span>Inventory</button>
           <button class="nav-link" data-page="invoices"><span class="nav-icon">▧</span>Invoices</button>
           <button class="nav-link" data-page="team"><span class="nav-icon">♧</span>Team</button>
+          <button class="nav-link" id="team-chat-button" type="button"><span class="nav-icon">◌</span>Team chat</button>
         </nav>
         <div class="nav-label tools-label">TOOLS</div>
         <nav class="main-nav">
@@ -103,8 +104,8 @@
           <div class="breadcrumbs">Ndlovu Automotives <span>/</span> <strong id="breadcrumb-current">Overview</strong></div>
           <div class="topbar-actions">
             <div class="today-label"><span class="live-dot"></span> Company workspace <span class="today-divider">·</span> <span id="today-date"></span></div>
-            <a class="website-link" href="website.html">Public website</a>
-            <button class="icon-button notification-button" aria-label="Notifications">♧<span class="notification-dot"></span></button>
+            <a class="website-link" href="website.html?from=app">Public website</a>
+            <button class="icon-button notification-button" id="notifications-button" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-controls="app-dialog">♧<span class="notification-dot" id="notification-dot" hidden></span></button>
             <button class="top-avatar" id="top-avatar" type="button" title="Sign out" aria-label="Sign out">JM</button>
           </div>
         </header>
