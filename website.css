@@ -244,3 +244,49 @@ h1, h2, h3, .brand { font-family: var(--font-heading) !important; }
 @media (max-width: 520px) {
   .site-header nav { justify-content: flex-start; gap: 8px 14px; }
 }
+.site-motion-background { position: fixed; z-index: -1; inset: 0; overflow: hidden; background: center / cover no-repeat url("website-assets/garage-service.jpg"); pointer-events: none; }
+.site-motion-background video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .34; filter: saturate(.72) contrast(.92); }
+.site-motion-wash { position: absolute; inset: 0; background: linear-gradient(115deg, rgba(247,250,247,.80), rgba(240,246,241,.68) 52%, rgba(232,240,234,.78)); }
+html { min-height: 100%; background: #edf2ed; }
+body { position: relative; min-height: 100vh; isolation: isolate; background: transparent; }
+.site-header { position: sticky; top: 0; z-index: 50; width: 100%; height: auto; min-height: 76px; max-width: none; margin: 0; padding: 12px max(22px, calc((100% - 1240px) / 2)); border-bottom: 1px solid #ffffff1c; background: rgba(18, 34, 27, .94); box-shadow: 0 9px 28px #14241c22; backdrop-filter: blur(16px); }
+.site-header .brand { color: #f7faf7; }
+.site-header .brand strong { color: #a8d3b1; }
+.site-header nav { gap: clamp(12px, 1.7vw, 25px); color: #d7e2d9; }
+.site-header nav a { color: #d7e2d9; transition: color .16s ease, background .16s ease, border-color .16s ease; }
+.site-header nav a:hover, .site-header nav a[aria-current="page"] { color: #fff; }
+.site-header nav .nav-cta { border-color: #9ccaa94c; color: #f7fff8; background: #ffffff0d; }
+.site-header nav .nav-cta:hover { border-color: #b5dfbe; background: #ffffff17; }
+.hero { background: linear-gradient(120deg, rgba(248,251,249,.78), rgba(234,241,236,.66) 56%, rgba(219,231,222,.72)); backdrop-filter: blur(3px); }
+.content-hero { background: linear-gradient(120deg, rgba(248,251,249,.80), rgba(231,240,234,.68)); box-shadow: 0 24px 64px #233e2e18; backdrop-filter: blur(5px); }
+.info-card, .contact-panel { background: rgba(255,255,255,.91); box-shadow: 0 16px 42px #203c2a14; backdrop-filter: blur(8px); }
+.feature-card, .service-card, .gallery-card, .media-strip figure { background: rgba(255,255,255,.92); box-shadow: 0 12px 32px #203c2a12; }
+.site-footer { max-width: none; padding: 25px max(22px, calc((100% - 1240px) / 2)); background: rgba(248,250,248,.78); backdrop-filter: blur(10px); }
+.external-business-section { max-width: 1120px; margin: 52px auto; padding: 0 30px; }
+.external-business-section .advert-heading { max-width: 720px; }
+.external-business-section .advert-heading > p:last-child { color: var(--site-muted); font-size: 15px; line-height: 1.7; }
+.external-business-card { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; align-items: center; padding: clamp(24px, 4vw, 42px); border: 1px solid #ffffffb8; border-radius: 16px; background: rgba(255,255,255,.9); box-shadow: 0 22px 56px #172c2021; backdrop-filter: blur(12px); }
+.external-business-label { color: var(--site-primary); font-size: 10px; font-weight: 800; letter-spacing: 1.3px; }
+.external-business-card h3 { margin: 10px 0; font: 800 27px/1.2 var(--font-heading); }
+.external-business-card p { margin: 0; color: var(--site-muted); font-size: 14px; line-height: 1.7; }
+.external-business-details { display: grid; justify-items: start; gap: 13px; }
+.external-business-details > a:not(.button) { color: var(--site-primary); font-weight: 700; line-height: 1.6; }
+.external-business-details small { color: var(--site-muted); font-size: 11px; line-height: 1.6; }
+.external-business-details small a { color: var(--site-primary); }
+@media (max-width: 900px) {
+  .site-header { padding: 12px 22px; }
+  .site-header nav { justify-content: flex-end; }
+}
+@media (max-width: 700px) {
+  .external-business-section { padding: 0 18px; }
+  .external-business-card { grid-template-columns: 1fr; gap: 22px; }
+}
+@media (max-width: 520px) {
+  .site-header { padding: 10px 16px; }
+  .site-header nav { justify-content: flex-start; gap: 8px 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .site-motion-background video { display: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

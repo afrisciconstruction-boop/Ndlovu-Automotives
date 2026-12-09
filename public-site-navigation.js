@@ -13,6 +13,13 @@ const publicPages = [
 function buildPublicNavigation() {
   const header = document.querySelector(".site-header");
   if (!header) return;
+  if (!document.querySelector(".site-motion-background")) {
+    const backdrop = document.createElement("div");
+    backdrop.className = "site-motion-background";
+    backdrop.setAttribute("aria-hidden", "true");
+    backdrop.innerHTML = `<video autoplay muted loop playsinline preload="metadata" poster="website-assets/garage-service.jpg"><source src="website-assets/catalogue-workshop-tour.webm" type="video/webm"><source src="website-assets/catalogue-workshop-tour.mp4" type="video/mp4"></video><span class="site-motion-wash"></span>`;
+    document.body.prepend(backdrop);
+  }
   let nav = header.querySelector("nav");
   if (!nav) {
     nav = document.createElement("nav");
